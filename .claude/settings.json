@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run check-all)",
+      "Bash(npm run build)",
+      "Bash(npx tsc --noEmit)",
+      "Bash(cargo check *)",
+      "Bash(cargo clippy *)",
+      "Bash(cargo fmt *)",
+      "Bash(cargo test *)",
+      "Bash(cargo tree *)"
+    ],
+    "additionalDirectories": ["../contralyse-frontend", "../contralyse-backend"]
+  }
+}

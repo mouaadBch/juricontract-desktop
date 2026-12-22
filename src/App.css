@@ -3,7 +3,11 @@
   --background: hsl(0 0% 100%);
   --foreground: hsl(0 0% 9%);
   --muted: hsl(0 0% 40%);
+  --border: hsl(0 0% 85%);
+  --surface: hsl(0 0% 97%);
   --primary: hsl(38 85% 42%);
+  --primary-foreground: hsl(0 0% 9%);
+  --danger: hsl(0 72% 45%);
 
   font-family: Cairo, system-ui, "Segoe UI", Roboto, sans-serif;
   color: var(--foreground);
@@ -16,7 +20,10 @@
     --background: hsl(0 0% 10%);
     --foreground: hsl(0 0% 96%);
     --muted: hsl(0 0% 65%);
+    --border: hsl(0 0% 25%);
+    --surface: hsl(0 0% 14%);
     --primary: hsl(44 90% 61%);
+    --danger: hsl(0 80% 65%);
   }
 }
 
@@ -24,30 +31,157 @@ body {
   margin: 0;
 }
 
-.welcome {
-  min-height: 100vh;
+.app {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem;
   display: flex;
   flex-direction: column;
+  gap: 1.25rem;
+}
+
+.app-header {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  text-align: center;
-  padding: 2rem;
-  box-sizing: border-box;
+  gap: 0.75rem;
 }
 
-.welcome-logo {
-  width: 160px;
-  height: 160px;
+.app-logo {
+  width: 48px;
+  height: 48px;
 }
 
-.welcome h1 {
+.app-header h1 {
   margin: 0;
-  font-size: 2.5rem;
+  font-size: 1.75rem;
   color: var(--primary);
 }
 
-.welcome p {
+.drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 3rem 1.5rem;
+  text-align: center;
+  border: 2px dashed var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.drop-zone.is-dragging {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+}
+
+.drop-title {
   margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.drop-hint {
+  margin: 0 0 0.75rem;
   color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.button-primary {
+  padding: 0.6rem 1.25rem;
+  border: none;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  cursor: pointer;
+}
+
+.button-primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.message-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.file-list ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.file-list-hint {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.file-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.file-page {
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  font-weight: 600;
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.file-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.file-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.button-icon {
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  color: var(--foreground);
+  background: transparent;
+  cursor: pointer;
+}
+
+.button-icon:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+
+.button-icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.file-name {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.file-meta {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
