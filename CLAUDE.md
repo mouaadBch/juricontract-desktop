@@ -17,11 +17,12 @@ Related repos (siblings of this folder): `../contralyse-frontend` (the React web
 
 ## Commands
 
-1. `npm run tauri dev` — run the app (Vite on port 1420 + the Rust app; reloads on save).
-2. `npm run check-all` — TypeScript typecheck, `cargo fmt --check` and `cargo clippy -D warnings`. Run it before declaring work done.
-3. `cargo test --manifest-path src-tauri/Cargo.toml` — Rust tests.
-4. `npm run tauri build` — installers into `src-tauri/target/release/bundle/` (Linux only from this machine; Windows/macOS need CI).
-5. `npx tauri icon app-icon.png` — regenerate every icon from the 1024×1024 source, then delete the `android/` and `ios/` folders it creates in `src-tauri/icons/` (desktop only).
+1. `npm run fetch:pdfium` — once per machine (and in CI): downloads the pinned pdfium library into `src-tauri/pdfium/` (git-ignored, checksum-verified). Builds and the PDF tests need it.
+2. `npm run tauri dev` — run the app (Vite on port 1420 + the Rust app; reloads on save).
+3. `npm run check-all` — TypeScript typecheck, `cargo fmt --check` and `cargo clippy -D warnings`. Run it before declaring work done.
+4. `cargo test --manifest-path src-tauri/Cargo.toml` — Rust tests.
+5. `npm run tauri build` — installers into `src-tauri/target/release/bundle/` (Linux only from this machine; Windows/macOS need CI).
+6. `npx tauri icon app-icon.png` — regenerate every icon from the 1024×1024 source, then delete the `android/` and `ios/` folders it creates in `src-tauri/icons/` (desktop only).
 
 ## Architecture
 
@@ -36,7 +37,7 @@ Tauri 2: a React + TypeScript UI (`src/`, Vite) in the OS webview, and a Rust pr
 
 Decided with the owner on 2026-12-22; update this section as pieces land.
 
-1. Digital PDF → text layer with `pdfium-render`; DOCX → `docx-rs` (or `zip` + `quick-xml`); no OCR for these.
+1. Digital PDF → text layer with `pdfium-render` (already used for the in-app page preview: [src-tauri/src/pdf.rs](src-tauri/src/pdf.rs); the crate's `pdfium_*` feature must match the library version pinned in [scripts/fetch-pdfium.mjs](scripts/fetch-pdfium.mjs)); DOCX → `docx-rs` (or `zip` + `quick-xml`); no OCR for these.
 2. Images and scanned PDF pages → OCR in Rust: PaddleOCR ONNX models through `ort` (Arabic + Latin). Tesseract is the fallback. No Python sidecar unless a test proves Rust can't reach the needed Arabic quality.
 3. Anonymization → `newmean-pii` Rust crate (pinned version, model files bundled), with its vault for numbered placeholders, plus our own `regex` layer for Moroccan IDs (CIN, ICE, RC, IF, CNSS, 24-digit RIB, phone formats) and `allow` lists for names that must stay (courts, Bank Al-Maghrib, Dahir…).
 4. Review screen → user confirms or edits the masks before anything is sent.

@@ -1,13 +1,65 @@
-import { KIND_LABELS, formatBytes, isImage, type FileInfo } from "../lib/fileInfo";
+import { useState } from "react";
+import {
+  KIND_LABELS,
+  formatBytes,
+  isImage,
+  loadImageUrl,
+  loadPdfPageUrl,
+  openInDefaultApp,
+  pdfPageCount,
+  type FileInfo,
+  type SelectionError,
+} from "../lib/fileInfo";
+import { PagePreview, type PreviewSource } from "./PagePreview";
 
 type Props = {
   files: FileInfo[];
   onChange: (files: FileInfo[]) => void;
+  onError: (error: SelectionError) => void;
 };
 
+function EyeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
 /** The chosen file, or the pages of a photographed contract in reading order. */
-export function SelectedFiles({ files, onChange }: Props) {
+export function SelectedFiles({ files, onChange, onError }: Props) {
   const pages = files.length > 1 || isImage(files[0].kind);
+  const [preview, setPreview] = useState<PreviewSource | null>(null);
+
+  async function show(file: FileInfo, index: number) {
+    try {
+      if (isImage(file.kind)) {
+        // Photos: the preview flips through every page of the selection, starting at this one.
+        const photos = [...files];
+        setPreview({
+          pageCount: photos.length,
+          startPage: index,
+          title: (i) => photos[i].name,
+          loadPage: (i) => loadImageUrl(photos[i]),
+        });
+      } else if (file.kind === "pdf") {
+        const pageCount = await pdfPageCount(file);
+        setPreview({
+          pageCount,
+          startPage: 0,
+          title: () => file.name,
+          loadPage: (i) => loadPdfPageUrl(file, i),
+          openExternal: () => openInDefaultApp(file).catch((e) => onError(e as SelectionError)),
+        });
+      } else {
+        // DOCX: no in-app layout view; its text will be shown after extraction.
+        await openInDefaultApp(file);
+      }
+    } catch (error) {
+      onError(error as SelectionError);
+    }
+  }
 
   function move(from: number, to: number) {
     const next = [...files];
@@ -38,6 +90,15 @@ export function SelectedFiles({ files, onChange }: Props) {
               </p>
             </div>
             <div className="file-actions">
+              <button
+                type="button"
+                className="button-icon"
+                onClick={() => show(file, index)}
+                aria-label={`Voir ${file.name}`}
+                title={file.kind === "docx" ? "Ouvrir dans l'application par défaut" : "Voir"}
+              >
+                <EyeIcon />
+              </button>
               {pages && (
                 <>
                   <button
@@ -72,6 +133,7 @@ export function SelectedFiles({ files, onChange }: Props) {
           </li>
         ))}
       </ol>
+      {preview && <PagePreview source={preview} onClose={() => setPreview(null)} />}
     </section>
   );
 }

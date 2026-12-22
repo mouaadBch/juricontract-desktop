@@ -1,4 +1,6 @@
 mod file_info;
+mod pdf;
+mod preview;
 
 use file_info::{FileInfo, SelectionError};
 use std::path::PathBuf;
@@ -22,7 +24,13 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         // The OS "open file" window.
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![select_files])
+        .invoke_handler(tauri::generate_handler![
+            select_files,
+            preview::read_image,
+            preview::pdf_page_count,
+            preview::render_pdf_page,
+            preview::open_in_default_app
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

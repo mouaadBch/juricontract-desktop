@@ -53,6 +53,12 @@ pub enum FileError {
     /// Several files that are not all images (a PDF or DOCX is always alone).
     MixedTypes,
     TooManyImages,
+    /// A PDF locked with a password.
+    PasswordProtected,
+    /// A page number past the end of the document.
+    PageNotFound,
+    /// The pdfium library is not installed next to the app (see `npm run fetch:pdfium`).
+    PdfEngineMissing,
 }
 
 /// What React receives on refusal: `{ code: "tooLarge", fileName: "scan.png" }`.

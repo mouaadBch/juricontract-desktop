@@ -41,7 +41,7 @@ function App() {
         </p>
       )}
 
-      {files.length > 0 && <SelectedFiles files={files} onChange={setFiles} />}
+      {files.length > 0 && <SelectedFiles files={files} onChange={setFiles} onError={setError} />}
     </main>
   );
 }
