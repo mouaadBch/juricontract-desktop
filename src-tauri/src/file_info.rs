@@ -271,11 +271,11 @@ mod tests {
         let img = temp_file("sel-photo.png", &padded(PNG));
         let pdf = temp_file("sel-contrat.pdf", &padded(b"%PDF-1.7"));
 
-        let replaced = select(&[img.clone()], &[pdf.clone()]).unwrap();
+        let replaced = select(std::slice::from_ref(&img), std::slice::from_ref(&pdf)).unwrap();
         assert_eq!(names(&replaced), ["sel-contrat.pdf"]);
 
         // A PDF chosen before is replaced by the new photos.
-        let photos = select(&[pdf.clone()], &[img.clone()]).unwrap();
+        let photos = select(std::slice::from_ref(&pdf), std::slice::from_ref(&img)).unwrap();
         assert_eq!(names(&photos), ["sel-photo.png"]);
 
         // A PDF and a photo picked together are refused.

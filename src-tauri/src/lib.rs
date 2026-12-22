@@ -1,5 +1,7 @@
+mod extract;
 mod file_info;
 mod pdf;
+mod pdf_layout;
 mod preview;
 
 use file_info::{FileInfo, SelectionError};
@@ -26,6 +28,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             select_files,
+            extract::extract_text,
             preview::read_image,
             preview::pdf_page_count,
             preview::render_pdf_page,

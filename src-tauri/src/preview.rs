@@ -8,7 +8,6 @@ use crate::file_info::{self, FileError, FileInfo, FileKind};
 use crate::pdf;
 use pdfium_render::prelude::Pdfium;
 use std::path::{Path, PathBuf};
-use tauri::Manager;
 use tauri::ipc::Response;
 use tauri_plugin_opener::OpenerExt;
 
@@ -65,15 +64,6 @@ fn require_pdf(path: &Path) -> Result<FileInfo, FileError> {
     }
 }
 
-/// pdfium is looked for in the app's bundled resources and, in development builds only,
-/// in src-tauri/pdfium/ where `npm run fetch:pdfium` puts it.
 fn pdf_engine(app: &tauri::AppHandle) -> Result<&'static Pdfium, FileError> {
-    let mut dirs = Vec::new();
-    if let Ok(resources) = app.path().resource_dir() {
-        dirs.push(resources.join("pdfium"));
-    }
-    if cfg!(debug_assertions) {
-        dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium"));
-    }
-    pdf::engine(&dirs)
+    pdf::engine(&pdf::library_dirs(app))
 }

@@ -103,6 +103,53 @@ body {
   cursor: default;
 }
 
+.button-wide {
+  align-self: stretch;
+}
+
+.extracted {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.extracted-summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.extracted-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.extracted-page {
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  line-height: 1.8;
+}
+
+.extracted-page p {
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+  /* "start" follows each paragraph's own direction: right for Arabic, left for French. */
+  text-align: start;
+}
+
+.extracted-page-title {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.extracted-ocr {
+  color: var(--muted);
+  font-style: italic;
+}
+
 .message-error {
   margin: 0;
   color: var(--danger);

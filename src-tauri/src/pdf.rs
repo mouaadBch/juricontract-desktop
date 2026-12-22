@@ -1,8 +1,9 @@
 //! PDF work through pdfium (the PDF engine of Chrome), loaded from the library file the app ships
-//! in `pdfium/` (see scripts/fetch-pdfium.mjs). Today: page count and page images for the preview.
-//! Next: the text layer (extraction) and page images for OCR.
+//! in `pdfium/` (see scripts/fetch-pdfium.mjs): page images for the preview, the text layer for
+//! extraction. Next: page images for OCR.
 
 use crate::file_info::FileError;
+use crate::pdf_layout::{self, Glyph};
 use image::ImageFormat;
 use pdfium_render::prelude::*;
 use std::io::Cursor;
@@ -15,6 +16,20 @@ pub const PREVIEW_WIDTH: i32 = 1400;
 /// pdfium can be loaded only once per process, so one instance is shared by every command.
 /// If loading failed (library missing), it stays failed until the app restarts.
 static PDFIUM: OnceLock<Option<Pdfium>> = OnceLock::new();
+
+/// Where pdfium is looked for: the app's bundled resources and, in development builds only,
+/// src-tauri/pdfium/ where `npm run fetch:pdfium` puts it.
+pub fn library_dirs(app: &tauri::AppHandle) -> Vec<PathBuf> {
+    use tauri::Manager;
+    let mut dirs = Vec::new();
+    if let Ok(resources) = app.path().resource_dir() {
+        dirs.push(resources.join("pdfium"));
+    }
+    if cfg!(debug_assertions) {
+        dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium"));
+    }
+    dirs
+}
 
 /// The shared pdfium instance, loaded on first use from the first folder that has the library.
 pub fn engine(candidate_dirs: &[PathBuf]) -> Result<&'static Pdfium, FileError> {
@@ -53,6 +68,50 @@ pub fn render_page_png(pdfium: &Pdfium, path: &Path, index: u16) -> Result<Vec<u
         .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
         .map_err(|_| FileError::Unreadable)?;
     Ok(png)
+}
+
+/// The text layer of every page, in reading order (see pdf_layout). A page pdfium can't read gives
+/// an empty text.
+pub fn page_texts(pdfium: &Pdfium, path: &Path) -> Result<Vec<String>, FileError> {
+    let document = open(pdfium, path)?;
+    Ok(document
+        .pages()
+        .iter()
+        .map(|page| pdf_layout::page_text(page_glyphs(&page)))
+        .collect())
+}
+
+/// The characters drawn on a page with their positions. The line breaks and spaces pdfium invents
+/// ("generated" characters) are left out: pdf_layout works them out from the positions.
+fn page_glyphs(page: &PdfPage) -> Vec<Glyph> {
+    let Ok(text) = page.text() else {
+        return Vec::new();
+    };
+    text.chars()
+        .iter()
+        .filter_map(|ch| {
+            if ch.is_generated().unwrap_or(true) {
+                return None;
+            }
+            let mut c = ch.unicode_char()?;
+            // pdfium reports a hyphen at the end of a line as U+0002 marked as a hyphen ("ci-|après").
+            if c == '\u{2}' && ch.is_hyphen().unwrap_or(false) {
+                c = '-';
+            }
+            if c.is_control() {
+                return None;
+            }
+            let (_, baseline) = ch.origin().ok()?;
+            let bounds = ch.loose_bounds().ok()?;
+            Some(Glyph {
+                c,
+                left: bounds.left().value,
+                right: bounds.right().value,
+                baseline: baseline.value,
+                size: ch.scaled_font_size().value.max(1.0),
+            })
+        })
+        .collect()
 }
 
 fn open<'a>(pdfium: &'a Pdfium, path: &Path) -> Result<PdfDocument<'a>, FileError> {

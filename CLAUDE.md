@@ -33,11 +33,11 @@ Tauri 2: a React + TypeScript UI (`src/`, Vite) in the OS webview, and a Rust pr
 3. **Permissions**: Tauri blocks OS access by default; each plugin's permission goes in [src-tauri/capabilities/default.json](src-tauri/capabilities/default.json). A plugin call that fails silently usually lacks its permission there.
 4. **Config**: [src-tauri/tauri.conf.json](src-tauri/tauri.conf.json). The `identifier` `ma.juricontrat.desktop` must never change (it names the app data folder and the update channel).
 
-### Planned pipeline (not built yet)
+### Pipeline
 
-Decided with the owner on 2026-12-22; update this section as pieces land.
+Decided with the owner on 2026-12-22. Items marked **Built.** exist; the rest is planned. Update this section as pieces land.
 
-1. Digital PDF → text layer with `pdfium-render` (already used for the in-app page preview: [src-tauri/src/pdf.rs](src-tauri/src/pdf.rs); the crate's `pdfium_*` feature must match the library version pinned in [scripts/fetch-pdfium.mjs](scripts/fetch-pdfium.mjs)); DOCX → `docx-rs` (or `zip` + `quick-xml`); no OCR for these.
+1. **Built.** Digital PDF and DOCX → text, no OCR ([src-tauri/src/extract.rs](src-tauri/src/extract.rs)). DOCX: `zip` + `quick-xml` on `word/document.xml`. PDF: pdfium gives each character with its position, and [src-tauri/src/pdf_layout.rs](src-tauri/src/pdf_layout.rs) rebuilds lines, right-to-left order, embedded number/Latin runs and paragraphs (pdfium's own text output breaks Arabic). Its thresholds were measured on LibreOffice exports; retune them on real contracts. Pages with under 20 visible characters are marked `needsOcr`. The crate's `pdfium_*` feature must match the library version pinned in [scripts/fetch-pdfium.mjs](scripts/fetch-pdfium.mjs).
 2. Images and scanned PDF pages → OCR in Rust: PaddleOCR ONNX models through `ort` (Arabic + Latin). Tesseract is the fallback. No Python sidecar unless a test proves Rust can't reach the needed Arabic quality.
 3. Anonymization → `newmean-pii` Rust crate (pinned version, model files bundled), with its vault for numbered placeholders, plus our own `regex` layer for Moroccan IDs (CIN, ICE, RC, IF, CNSS, 24-digit RIB, phone formats) and `allow` lists for names that must stay (courts, Bank Al-Maghrib, Dahir…).
 4. Review screen → user confirms or edits the masks before anything is sent.
@@ -45,10 +45,11 @@ Decided with the owner on 2026-12-22; update this section as pieces land.
 
 ## Conventions
 
-1. Contracts are in Arabic and French (sometimes both); test every text feature with both, including RTL display.
-2. Brand colors and light/dark come from the web app's tokens (`../contralyse-frontend/src/index.css`); they are CSS variables in [src/App.css](src/App.css).
-3. TypeScript is `strict` here (unlike the web app); keep it.
-4. Rust: code must pass `cargo fmt` and `cargo clippy -D warnings`. Return `Result<T, String>` (or a serializable error) from commands so React gets a readable error, never `unwrap()` on user input or files.
+1. Test contracts live in [src-tauri/tests/fixtures/](src-tauri/tests/fixtures/) (fake names and numbers only): each PDF is an export of the DOCX of the same name, and the tests check both give the same text. `cargo test --manifest-path src-tauri/Cargo.toml print_fixtures -- --ignored --nocapture` prints what the app extracts from each.
+2. Contracts are in Arabic and French (sometimes both); test every text feature with both, including RTL display.
+3. Brand colors and light/dark come from the web app's tokens (`../contralyse-frontend/src/index.css`); they are CSS variables in [src/App.css](src/App.css).
+4. TypeScript is `strict` here (unlike the web app); keep it.
+5. Rust: code must pass `cargo fmt` and `cargo clippy -D warnings`. Return `Result<T, String>` (or a serializable error) from commands so React gets a readable error, never `unwrap()` on user input or files.
 
 ## Response Style
 
