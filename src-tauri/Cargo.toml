@@ -1,7 +1,7 @@
 [package]
 name = "juricontrat-desktop"
 version = "0.1.0"
-description = "A Tauri App"
+description = "JuriContrat desktop app"
 authors = ["Mouaad Bellouche"]
 edition = "2024"
 

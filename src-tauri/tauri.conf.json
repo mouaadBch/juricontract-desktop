@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "juricontrat-desktop",
+  "productName": "JuriContrat",
   "version": "0.1.0",
   "identifier": "ma.juricontrat.desktop",
   "build": {
@@ -12,9 +12,12 @@
   "app": {
     "windows": [
       {
-        "title": "juricontrat-desktop",
-        "width": 800,
-        "height": 600
+        "title": "JuriContrat",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 900,
+        "minHeight": 600,
+        "center": true
       }
     ],
     "security": {

@@ -1,7 +1,7 @@
-# Tauri + React + Typescript
+# JuriContrat Desktop
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+Desktop app for JuriContrat, built with Tauri 2 + React + TypeScript (Vite).
 
-## Recommended IDE Setup
-
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+- `npm run tauri dev` — run the app in development.
+- `npm run tauri build` — build installers into `src-tauri/target/release/bundle/`.
+- `npx tauri icon app-icon.png` — regenerate every icon size from `app-icon.png` (1024×1024), then delete the `android/` and `ios/` folders it creates in `src-tauri/icons/`.
