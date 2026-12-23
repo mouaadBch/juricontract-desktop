@@ -62,6 +62,8 @@ pub enum FileError {
     OcrEngineMissing,
     /// The personal data model is not installed (see `npm run fetch:pii`), or it failed on the text.
     MaskingFailed,
+    /// The words the user selected are nowhere in the contract as whole words.
+    NotHidden,
 }
 
 /// What React receives on refusal: `{ code: "tooLarge", fileName: "scan.png" }`.

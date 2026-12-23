@@ -100,7 +100,15 @@ function App() {
           </>
         )}
 
-        {extraction && <ExtractedText extraction={extraction} masked={masked} masking={reading} files={files} />}
+        {extraction && (
+          <ExtractedText
+            extraction={extraction}
+            masked={masked}
+            onMasked={setMasked}
+            masking={reading}
+            files={files}
+          />
+        )}
       </main>
     </>
   );

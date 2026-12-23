@@ -2,6 +2,7 @@
 .drop-hint,
 .live-detail,
 .live-private,
+.review-detail,
 .photo-compare,
 .photo-caption,
 .extracted-page-title,
@@ -638,6 +639,94 @@
   line-height: 1.6;
   color: var(--accent-foreground);
   background: var(--accent);
+  cursor: pointer;
+}
+
+.hidden-value:hover {
+  background: color-mix(in srgb, var(--primary) 30%, var(--accent));
+}
+
+/* ---- The review: the user corrects what is hidden. ---- */
+
+.review {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* About the placeholder clicked or the words selected. As wide as WINDOW_WIDTH in MaskReview.tsx. */
+.review-window {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  width: 352px;
+  max-width: 100%;
+  padding: 1rem;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+}
+
+.review-window:focus {
+  outline: none;
+}
+
+.review-window p {
+  margin: 0;
+}
+
+.review-value {
+  max-height: 6rem;
+  overflow-y: auto;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.review-window .review-detail {
+  margin: 0.15rem 0 0.75rem;
+}
+
+.review-detail::first-letter,
+.review-choices button::first-letter {
+  text-transform: uppercase;
+}
+
+.review-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.review-choices button {
+  /* Not flex, which has no first letter to put in capitals. */
+  display: inline-block;
+  min-height: 2.125rem;
+  padding: 0 0.75rem;
+}
+
+/* Always in view, at the bottom of the window while the contract scrolls. */
+.review-bar {
+  position: sticky;
+  bottom: 1rem;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+}
+
+.review-bar .message-error {
+  flex-basis: 100%;
+}
+
+.review-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-weight: 600;
 }
 
 /* ---- The picture that was read, and its lines. ---- */

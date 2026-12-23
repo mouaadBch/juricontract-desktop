@@ -11,6 +11,7 @@ mod pdf;
 mod pdf_layout;
 mod photo_prep;
 mod preview;
+mod review;
 mod visible_words;
 
 use file_info::{FileInfo, SelectionError};
@@ -46,7 +47,7 @@ fn select_files(
 #[tauri::command]
 fn forget_contract(
     photos: tauri::State<'_, extract::ReadPhotos>,
-    table: tauri::State<'_, anonymize::PlaceholderTable>,
+    table: tauri::State<'_, review::PlaceholderTable>,
 ) {
     photos.clear();
     table.clear();
@@ -59,13 +60,17 @@ pub fn run() {
         // The OS "open file" window.
         .plugin(tauri_plugin_dialog::init())
         .manage(extract::ReadPhotos::default())
-        .manage(anonymize::PlaceholderTable::default())
+        .manage(review::PlaceholderTable::default())
         .invoke_handler(tauri::generate_handler![
             select_files,
             forget_contract,
             extract::extract_text,
             extract::photo_as_read,
             anonymize::mask_text,
+            review::hidden_value,
+            review::show_value,
+            review::hide_text,
+            review::undo_correction,
             preview::read_image,
             preview::pdf_page_count,
             preview::render_pdf_page,

@@ -3,6 +3,7 @@ import type { Extraction, PhotoView } from "../lib/extraction";
 import { loadPageUrl, type FileInfo } from "../lib/fileInfo";
 import { countHidden, cutAtPlaceholders } from "../lib/masking";
 import { turn } from "../lib/turn";
+import { MaskReview } from "./MaskReview";
 import { PhotoAsRead } from "./PhotoAsRead";
 import { ReadingSteps } from "./ReadingSteps";
 
@@ -10,6 +11,8 @@ type Props = {
   extraction: Extraction;
   /** The same pages with placeholders, or null until they are ready. */
   masked: string[] | null;
+  /** Called with the new pages when the user corrects what is hidden. */
+  onMasked: (pages: string[]) => void;
   /** The placeholders are being put in. When this is over and `masked` is null, it failed. */
   masking: boolean;
   /** The files read: for photos, one per page. */
@@ -20,7 +23,7 @@ type Props = {
  * The contract page by page: the masked text once it is ready, or the text as it was read. A photo or
  * a scanned page is shown next to its text, so they can be compared.
  */
-export function ExtractedText({ extraction, masked, masking, files }: Props) {
+export function ExtractedText({ extraction, masked, onMasked, masking, files }: Props) {
   const { pages, direction } = extraction;
   const [wantsOriginal, setWantsOriginal] = useState(false);
   const shown = wantsOriginal ? null : masked;
@@ -32,6 +35,17 @@ export function ExtractedText({ extraction, masked, masking, files }: Props) {
   useEffect(() => {
     section.current?.scrollIntoView({ block: "start" });
   }, []);
+
+  const articles = pages.map((page, index) => (
+    <article key={index} className={page.photo ? "extracted-page card has-photo" : "extracted-page card"}>
+      {pages.length > 1 && <h3 className="extracted-page-title">Page {index + 1}</h3>}
+      {page.photo ? (
+        <PhotoAndText page={index} photo={page.photo} masked={shown?.[index]} files={files} />
+      ) : (
+        <PageText text={shown?.[index] ?? page.text} direction={direction} />
+      )}
+    </article>
+  ));
 
   return (
     <section ref={section} className="extracted" aria-label="Texte du contrat">
@@ -79,16 +93,9 @@ export function ExtractedText({ extraction, masked, masking, files }: Props) {
         </p>
       )}
 
-      {pages.map((page, index) => (
-        <article key={index} className={page.photo ? "extracted-page card has-photo" : "extracted-page card"}>
-          {pages.length > 1 && <h3 className="extracted-page-title">Page {index + 1}</h3>}
-          {page.photo ? (
-            <PhotoAndText page={index} photo={page.photo} masked={shown?.[index]} files={files} />
-          ) : (
-            <PageText text={shown?.[index] ?? page.text} direction={direction} />
-          )}
-        </article>
-      ))}
+      <MaskReview masked={shown} onMasked={onMasked}>
+        {articles}
+      </MaskReview>
     </section>
   );
 }
@@ -111,7 +118,8 @@ function HiddenSummary({ masked }: { masked: string[] }) {
         </ul>
       )}
       <p className="extracted-note">
-        À vérifier : une donnée peut avoir échappé au masquage. Relisez le texte.
+        À vérifier : une donnée peut avoir échappé au masquage. Cliquez sur une étiquette pour voir ce qu'elle
+        cache, ou sélectionnez du texte pour le masquer.
       </p>
     </div>
   );
@@ -190,7 +198,14 @@ function PageText({ text, direction }: { text: string; direction: Extraction["di
           <p key={i} dir={hasLetters ? "auto" : undefined}>
             {parts.map(({ part, label }, j) =>
               label ? (
-                <bdi key={j} dir="ltr" className="hidden-value" title={`Masqué : ${label}`}>
+                <bdi
+                  key={j}
+                  dir="ltr"
+                  className="hidden-value"
+                  role="button"
+                  tabIndex={0}
+                  title={`Masqué : ${label}`}
+                >
                   {part}
                 </bdi>
               ) : (

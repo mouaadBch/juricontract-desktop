@@ -5,28 +5,12 @@
 use crate::addresses;
 use crate::file_info::FileError;
 use crate::moroccan_rules::{self, Found};
+use crate::review::{Masked, PlaceholderTable};
 use crate::visible_words;
-use newmean_pii::{Label, Redactor, Size, Source, Span, Vault, redact_with_vault};
+use newmean_pii::{Label, Redactor, Size, Source, Span, Vault};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 use std::thread;
-
-/// Which placeholder stands for which real value, for the last contract masked. It is as private as
-/// the contract itself: only kept in memory, never written to disk, logged or sent to the window.
-#[derive(Default)]
-pub struct PlaceholderTable(Mutex<Vault>);
-
-impl PlaceholderTable {
-    fn set(&self, vault: Vault) {
-        if let Ok(mut kept) = self.0.lock() {
-            *kept = vault;
-        }
-    }
-
-    pub fn clear(&self) {
-        self.set(Vault::new());
-    }
-}
 
 /// If loading failed (model missing), it stays failed until the app restarts, as for the OCR.
 static MODEL: OnceLock<Option<Redactor>> = OnceLock::new();
@@ -45,21 +29,9 @@ fn load(dir: &Path) -> Option<Redactor> {
 }
 
 /// Masks the pages of one contract, together: a person has the same placeholder on every page.
-fn mask(pages: &[String], model_dirs: &[PathBuf]) -> Result<(Vec<String>, Vault), FileError> {
-    let model = model(model_dirs)?;
-    let found = find(model, pages)?;
-    let mut vault = Vault::new();
-    let mut mask_all = || -> Vec<String> {
-        let pages = pages.iter().zip(&found);
-        pages
-            .map(|(text, spans)| redact_with_vault(text, spans.clone(), &mut vault).0)
-            .collect()
-    };
-    // The first round learns every value. The second also hides those the model missed on an earlier
-    // page but found on a later one.
-    mask_all();
-    let masked = mask_all();
-    Ok((masked, vault))
+fn mask(pages: Vec<String>, model_dirs: &[PathBuf]) -> Result<Masked, FileError> {
+    let found = find(model(model_dirs)?, &pages)?;
+    Ok(Masked::new(pages.into(), found, Vault::new()))
 }
 
 /// The personal data of one page: what the model and our own rules find, without what must stay visible.
@@ -214,9 +186,10 @@ pub async fn mask_text(
     table: tauri::State<'_, PlaceholderTable>,
     pages: Vec<String>,
 ) -> Result<Vec<String>, FileError> {
-    let (masked, vault) = mask(&pages, &crate::resource_dirs(&app, "pii"))?;
-    table.set(vault);
-    Ok(masked)
+    let masked = mask(pages, &crate::resource_dirs(&app, "pii"))?;
+    let pages = masked.pages.clone();
+    table.start(masked);
+    Ok(pages)
 }
 
 #[cfg(test)]
@@ -228,10 +201,10 @@ mod tests {
     /// nothing is lost: the table gives the original text back.
     fn mask_pages(pages: &[String]) -> Vec<String> {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pii");
-        let (masked, vault) = mask(pages, &[dir]).unwrap();
-        let restored: Vec<String> = masked.iter().map(|page| vault.restore(page)).collect();
-        assert_eq!(restored, pages);
-        masked
+        let masked = mask(pages.to_vec(), &[dir]).unwrap();
+        let restored = masked.pages.iter().map(|page| masked.vault.restore(page));
+        assert_eq!(restored.collect::<Vec<_>>(), pages);
+        masked.pages
     }
 
     fn mask_fixture(name: &str) -> String {
