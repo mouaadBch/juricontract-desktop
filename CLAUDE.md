@@ -23,7 +23,9 @@ Related repos (siblings of this folder): `../contralyse-frontend` (the React web
 4. `npm run tauri dev` — run the app (Vite on port 1420 + the Rust app; reloads on save).
 5. `npm run check-all` — TypeScript typecheck, `cargo fmt --check` and `cargo clippy -D warnings`. Run it before declaring work done.
 6. `cargo test --manifest-path src-tauri/Cargo.toml` — Rust tests.
-7. `npm run tauri build` — installers into `src-tauri/target/release/bundle/` (Linux only from this machine; Windows/macOS need CI).
+7. `npm run tauri build -- --bundles rpm,deb` — Linux installers into `src-tauri/target/release/bundle/`. Windows, Mac and Linux installers come from GitHub Actions ([.github/workflows/build.yml](.github/workflows/build.yml)): run it by hand, or push a `build/*` branch; it also runs the Rust tests on each system.
+   - Windows: the OCR runtime needs Microsoft's C++ runtime DLLs, so they are shipped with the app (`bundleVCRuntime`, with `staticVCRuntime` off). Give C++ libraries file contents or a Rust reader, never a path: they can't open accents or the `\\?\C:\…` form there.
+   - Mac: Apple chips only, macOS 13.4 or later (limits of the OCR runtime). Test builds aren't signed by Apple (`signingIdentity: "-"`); before a release, use a real certificate and turn `hardenedRuntime` back on.
 8. `npx tauri icon app-icon.png` — regenerate every icon from the 1024×1024 source, then delete what `bundle.icon` in `tauri.conf.json` doesn't list: `android/`, `ios/`, `Square*.png`, `StoreLogo.png` and `64x64.png` (keep `icon.png`).
 
 ## Architecture

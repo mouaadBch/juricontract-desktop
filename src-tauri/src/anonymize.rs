@@ -205,7 +205,7 @@ mod tests {
     /// Masks with the model fetched into src-tauri/pii/ by `npm run fetch:pii`, and checks that
     /// nothing is lost: the table gives the original text back.
     fn mask_pages(pages: &[String]) -> Vec<String> {
-        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pii");
+        let dir = crate::test_resource_dir("pii");
         let masked = mask(pages.to_vec(), &[dir]).unwrap();
         let restored = masked.pages.iter().map(|page| masked.vault.restore(page));
         assert_eq!(restored.collect::<Vec<_>>(), pages);

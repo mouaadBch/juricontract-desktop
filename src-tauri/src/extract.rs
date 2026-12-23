@@ -254,7 +254,7 @@ pub(crate) mod tests {
         path: PathBuf,
         on_progress: &(dyn Fn(Progress) + Sync),
     ) -> Result<Extraction, SelectionError> {
-        let dirs = |folder: &str| [PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(folder)];
+        let dirs = |folder: &str| [crate::test_resource_dir(folder)];
         extract(&[path], &dirs("pdfium"), &dirs("ocr"), on_progress)
     }
 

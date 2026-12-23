@@ -31,6 +31,15 @@ fn resource_dirs(app: &tauri::AppHandle, folder: &str) -> Vec<PathBuf> {
     dirs
 }
 
+/// A folder of src-tauri/, written the way the installed app finds its own: on Windows that is the
+/// long form (\\?\C:\…), which some libraries can't open. The tests must meet it too.
+#[cfg(test)]
+fn test_resource_dir(folder: &str) -> PathBuf {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(folder);
+    dir.canonicalize()
+        .expect("missing folder: run the `npm run fetch:*` scripts")
+}
+
 /// Called from React with `invoke("select_files", { current, picked })`:
 /// `current` is the paths already chosen, `picked` the ones just picked or dropped.
 /// Returns the new selection, or `{ code, fileName }` when it is refused.

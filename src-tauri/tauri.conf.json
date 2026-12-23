@@ -7,7 +7,10 @@
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "npm run build",
-    "frontendDist": "../dist"
+    "frontendDist": "../dist",
+    "windows": {
+      "staticVCRuntime": false
+    }
   },
   "app": {
     "windows": [
@@ -39,6 +42,14 @@
       "ocr/*",
       "pii/*",
       "pii/onnx/*"
-    ]
+    ],
+    "windows": {
+      "bundleVCRuntime": true
+    },
+    "macOS": {
+      "minimumSystemVersion": "13.4",
+      "signingIdentity": "-",
+      "hardenedRuntime": false
+    }
   }
 }

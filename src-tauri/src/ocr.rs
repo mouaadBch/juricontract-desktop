@@ -31,6 +31,8 @@ const DETECTOR_FILE: &str = "pp-ocrv6_small_det.onnx";
 const FLATTENER_FILE: &str = "uvdoc.onnx";
 const ARABIC: &str = "ara";
 const FRENCH: &str = "fra";
+/// Tesseract's "use the engine the language file was made for".
+const DEFAULT_ENGINE: i32 = 3;
 /// Longest side of the image given to the detector, in pixels.
 const DETECTOR_SIDE: u32 = 960;
 /// Lines the detector is less sure about are dropped. A curved line only fills part of its box, which
@@ -55,9 +57,16 @@ const PICTURE_QUALITY: u8 = 85;
 struct Engine {
     detector: TextDetectionPredictor,
     flattener: DocumentRectificationPredictor,
-    models_dir: PathBuf,
+    languages: Languages,
     /// Readers not in use. Tesseract reads one line at a time, so each thread takes its own.
     idle: Mutex<Vec<Reader>>,
+}
+
+/// The language files, given to Tesseract from memory: on Windows it can't open a path with accents
+/// (C:\Users\Élodie) or in the long form (\\?\C:\…) Tauri gives.
+struct Languages {
+    arabic: Vec<u8>,
+    french: Vec<u8>,
 }
 
 struct Reader {
@@ -91,11 +100,16 @@ impl Engine {
             .build(dir.join(FLATTENER_FILE).as_path())
             .ok()?;
         // Opening one reader now finds a missing language file before the first line.
-        let reader = Reader::open(dir)?;
+        let language = |name: &str| std::fs::read(dir.join(format!("{name}.traineddata"))).ok();
+        let languages = Languages {
+            arabic: language(ARABIC)?,
+            french: language(FRENCH)?,
+        };
+        let reader = Reader::open(&languages)?;
         Some(Engine {
             detector,
             flattener,
-            models_dir: dir.to_path_buf(),
+            languages,
             idle: Mutex::new(vec![reader]),
         })
     }
@@ -129,7 +143,7 @@ impl Engine {
 
     fn take_reader(&self) -> Option<Reader> {
         let idle = self.idle.lock().ok()?.pop();
-        idle.or_else(|| Reader::open(&self.models_dir))
+        idle.or_else(|| Reader::open(&self.languages))
     }
 
     fn give_back(&self, reader: Reader) {
@@ -140,15 +154,16 @@ impl Engine {
 }
 
 impl Reader {
-    fn open(models_dir: &Path) -> Option<Reader> {
-        let open = |language: &str| {
+    fn open(languages: &Languages) -> Option<Reader> {
+        let open = |file: &[u8], name: &str| {
             let api = TesseractAPI::new();
-            api.init(models_dir, language).ok()?;
+            let size = file.len().try_into().ok()?;
+            api.init_5(file, size, name, DEFAULT_ENGINE, &[]).ok()?;
             Some(api)
         };
         Some(Reader {
-            arabic: open(ARABIC)?,
-            french: open(FRENCH)?,
+            arabic: open(&languages.arabic, ARABIC)?,
+            french: open(&languages.french, FRENCH)?,
         })
     }
 

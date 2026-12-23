@@ -156,8 +156,7 @@ mod tests {
 
     /// Tests use the library fetched into src-tauri/pdfium/ by `npm run fetch:pdfium`.
     fn test_engine() -> &'static Pdfium {
-        engine(&[PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium")])
-            .expect("pdfium missing: run `npm run fetch:pdfium`")
+        engine(&[crate::test_resource_dir("pdfium")]).expect("pdfium can't be loaded")
     }
 
     fn two_page_pdf() -> PathBuf {
