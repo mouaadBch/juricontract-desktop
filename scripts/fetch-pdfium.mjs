@@ -51,9 +51,9 @@ const archive = await download(url, target.sha256);
 
 const work = mkdtempSync(join(tmpdir(), "pdfium-"));
 try {
-  const archivePath = join(work, target.asset);
-  writeFileSync(archivePath, archive);
-  execFileSync("tar", ["-xzf", archivePath, "-C", work, target.file]);
+  writeFileSync(join(work, target.asset), archive);
+  // Run inside the folder: some versions of tar take the "C:" of a Windows path for another computer.
+  execFileSync("tar", ["-xzf", target.asset, target.file], { cwd: work });
   mkdirSync(outDir, { recursive: true });
   copyFileSync(join(work, target.file), outFile);
 } finally {
