@@ -111,6 +111,12 @@ pub fn choose(arabic: Vec<Reading>, french: Vec<Reading>) -> Vec<Word> {
         .iter()
         .enumerate()
         .map(|(i, (arabic, french))| {
+            if is_part_of_number(arabic, french) {
+                return true;
+            }
+            if is_part_of_number(french, arabic) {
+                return false;
+            }
             let only_letters = french
                 .iter()
                 .all(|w| has_latin(&w.text) && !w.text.chars().any(char::is_numeric));
@@ -155,6 +161,23 @@ pub fn choose(arabic: Vec<Reading>, french: Vec<Reading>) -> Vec<Word> {
             left: w.left,
         })
         .collect()
+}
+
+/// Whether the first reading is only a piece of the number the second one read well: a lone "0" for
+/// "4500,00". Tesseract can be just as sure of both. A single extra digit proves nothing: it is often
+/// a sign read as a 1 ("%50" as "150").
+fn is_part_of_number(part: &[Reading], whole: &[Reading]) -> bool {
+    let numbers = |words: &[Reading]| !words.is_empty() && words.iter().all(|w| is_number(&w.text));
+    let digits = |words: &[Reading]| -> Vec<char> {
+        let all = words.iter().flat_map(|w| w.text.chars());
+        all.filter(|c| c.is_numeric()).collect()
+    };
+    if !numbers(part) || !numbers(whole) || !is_good(whole) {
+        return false;
+    }
+    let (part, whole) = (digits(part), digits(whole));
+    let mut rest = whole.iter();
+    part.len() + 2 <= whole.len() && part.iter().all(|digit| rest.any(|c| c == digit))
 }
 
 /// Tidies the places of the words on the line, and sorts them from left to right. In "raw line"
@@ -368,6 +391,19 @@ mod tests {
         arabic[0].left = 70.0;
         let french = line(&[("127077", 33.0, false)]);
         assert_eq!(texts(choose(arabic, french)), ["127077"]);
+    }
+
+    #[test]
+    fn a_whole_number_wins_over_a_piece_of_it_read_just_as_surely() {
+        let whole = || line(&[("4500,00", 92.0, false)]);
+        let piece = || line(&[("0", 92.0, false)]);
+        assert_eq!(texts(choose(piece(), whole())), ["4500,00"]);
+        assert_eq!(texts(choose(whole(), piece())), ["4500,00"]);
+        // Neither another number, nor one with a sign read as a digit.
+        let (percent, misread) = (line(&[("%50", 80.0, false)]), line(&[("150", 75.0, false)]));
+        assert_eq!(texts(choose(percent, misread)), ["%50"]);
+        let other = line(&[("4700", 93.0, false)]);
+        assert_eq!(texts(choose(other, whole())), ["4700"]);
     }
 
     #[test]

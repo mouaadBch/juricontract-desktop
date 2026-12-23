@@ -1,10 +1,10 @@
 //! PDF work through pdfium (the PDF engine of Chrome), loaded from the library file the app ships
-//! in `pdfium/` (see scripts/fetch-pdfium.mjs): page images for the preview, the text layer for
-//! extraction. Next: page images for OCR.
+//! in `pdfium/` (see scripts/fetch-pdfium.mjs): page images for the preview and for OCR, and the
+//! text layer for extraction.
 
 use crate::file_info::FileError;
 use crate::pdf_layout::{self, Glyph};
-use image::ImageFormat;
+use image::{DynamicImage, ImageFormat};
 use pdfium_render::prelude::*;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -12,6 +12,19 @@ use std::sync::OnceLock;
 
 /// Width of a rendered page, in pixels: sharp on a large screen, still fast to draw.
 const PREVIEW_WIDTH: i32 = 1400;
+
+/// A page with fewer visible characters than this has no usable text layer.
+const MIN_PAGE_CHARS: usize = 20;
+/// The same for a page covered by a picture: scanning apps add a line of their own to the scan
+/// ("Scanned with CamScanner", a page number).
+const MIN_CHARS_OVER_PICTURE: usize = 60;
+/// A picture filling this share of the page is a scan of it, not a logo or a stamp.
+const COVERS_PAGE: f32 = 0.5;
+/// Pixels per PDF point (1/72 inch) for a page with no scan on it, such as text saved as drawings:
+/// 300 dots per inch.
+const DRAWN_SCALE: f32 = 300.0 / 72.0;
+/// Longest side of a page drawn for OCR, in pixels: a very large scan would fill the memory.
+const MAX_OCR_SIDE: f32 = 4000.0;
 
 /// pdfium can be loaded only once per process, so one instance is shared by every command.
 /// If loading failed (library missing), it stays failed until the app restarts.
@@ -56,15 +69,43 @@ pub fn render_page_png(pdfium: &Pdfium, path: &Path, index: u16) -> Result<Vec<u
     Ok(png)
 }
 
-/// The text layer of every page, in reading order (see pdf_layout). A page pdfium can't read gives
-/// an empty text.
-pub fn page_texts(pdfium: &Pdfium, path: &Path) -> Result<Vec<String>, FileError> {
-    let document = open(pdfium, path)?;
-    Ok(document
-        .pages()
-        .iter()
-        .map(|page| pdf_layout::page_text(page_glyphs(&page)))
-        .collect())
+/// The text layer of a page, in reading order (see pdf_layout). Empty if pdfium can't read it.
+pub fn page_text(page: &PdfPage) -> String {
+    pdf_layout::page_text(page_glyphs(page))
+}
+
+/// Whether a page must go through OCR: its text layer is empty, or only a line added to a scan.
+pub fn is_scan(page: &PdfPage, text: &str) -> bool {
+    let visible = text.chars().filter(|c| !c.is_whitespace()).count();
+    visible < MIN_PAGE_CHARS || (visible < MIN_CHARS_OVER_PICTURE && scan_scale(page).is_some())
+}
+
+/// Draws a page for OCR. A scan is drawn at its own size: enlarging it would add nothing, and would
+/// hide that its letters are too small to be read well.
+pub fn page_image(page: &PdfPage) -> Result<DynamicImage, FileError> {
+    let longest = page.width().value.max(page.height().value).max(1.0);
+    let scale = scan_scale(page)
+        .unwrap_or(DRAWN_SCALE)
+        .min(MAX_OCR_SIDE / longest);
+    page.render_with_config(&PdfRenderConfig::new().scale_page_by_factor(scale))
+        .and_then(|bitmap| bitmap.as_image())
+        .map_err(|_| FileError::Unreadable)
+}
+
+/// Pixels per point of the picture that covers the page, if there is one.
+fn scan_scale(page: &PdfPage) -> Option<f32> {
+    let page_area = page.width().value * page.height().value;
+    page.objects().iter().find_map(|object| {
+        let bounds = object.bounds().ok()?;
+        let area = bounds.width().value * bounds.height().value;
+        if area < COVERS_PAGE * page_area {
+            return None;
+        }
+        let picture = object.as_image_object()?;
+        let pixels = picture.width().ok()? as f32 * picture.height().ok()? as f32;
+        // Compared by area, so a picture placed sideways gives the same answer.
+        Some((pixels / area).sqrt())
+    })
 }
 
 /// The characters drawn on a page with their positions. The line breaks and spaces pdfium invents
@@ -100,7 +141,7 @@ fn page_glyphs(page: &PdfPage) -> Vec<Glyph> {
         .collect()
 }
 
-fn open<'a>(pdfium: &'a Pdfium, path: &Path) -> Result<PdfDocument<'a>, FileError> {
+pub fn open<'a>(pdfium: &'a Pdfium, path: &Path) -> Result<PdfDocument<'a>, FileError> {
     pdfium.load_pdf_from_file(path, None).map_err(|e| match e {
         PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => {
             FileError::PasswordProtected

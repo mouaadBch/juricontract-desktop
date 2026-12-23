@@ -3,7 +3,7 @@ import type { FileInfo } from "../lib/fileInfo";
 
 type Props = {
   files: FileInfo[];
-  /** Null until the first message, and for PDF and DOCX, which send none. */
+  /** Null until the first message, and for stored text (DOCX, digital PDF), which sends none. */
   progress: Progress | null;
 };
 
@@ -41,9 +41,9 @@ export function ReadingProgress({ files, progress }: Props) {
   return (
     <section className="reading" aria-label="Lecture en cours">
       <p className="reading-title" role="status">
-        {pages > 1 ? `Page ${page + 1} sur ${pages}` : "Lecture de la photo"}
+        {pages > 1 ? `Page ${page + 1} sur ${pages}` : "Lecture de l'image"}
         <span className="reading-file" dir="auto">
-          {files[page]?.name}
+          {(files[page] ?? files[0]).name}
         </span>
       </p>
       <progress className="reading-bar" value={share} max={1} aria-label="Avancement" />

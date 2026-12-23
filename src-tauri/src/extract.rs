@@ -1,50 +1,44 @@
 //! Step 2 of the pipeline: the text of a contract.
 //! DOCX: the words stored in the Word file (see docx). Digital PDF: the text layer (see pdf).
-//! Photos: read by OCR (see ocr). Scanned PDF pages, with no text layer, are only marked `needs_ocr`.
+//! Photos and scanned PDF pages: read by OCR (see ocr).
 
 use crate::file_info::{self, FileError, FileInfo, FileKind, SelectionError};
 use crate::ocr::{self, PhotoView, Step};
 use crate::{docx, pdf, pdf_layout};
+use image::DynamicImage;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::ipc::{Channel, Response};
 use unicode_normalization::UnicodeNormalization;
 
-/// A page with fewer visible characters than this is treated as a scan (no usable text layer).
-const MIN_PAGE_CHARS: usize = 20;
-
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExtractedPage {
     pub text: String,
-    /// True when the page has no usable text layer and must still go through OCR.
-    pub needs_ocr: bool,
-    /// True when the photo is too small to be read reliably: a sharper one is worth asking for.
+    /// True when the picture is too small to be read reliably: a sharper one is worth asking for.
     pub too_small: bool,
-    /// For a photo: how it was read, to show it to the user. Its text can contain reading mistakes.
+    /// For a photo or a scanned page: how it was read, to show it to the user. Its text can contain
+    /// reading mistakes.
     pub photo: Option<PhotoView>,
 }
 
 impl ExtractedPage {
-    /// A page whose text is stored in the file, as opposed to read on a photo.
+    /// A page whose text is stored in the file, as opposed to read on a picture.
     fn stored(raw: &str) -> Self {
-        let text = clean_text(raw);
-        let visible = text.chars().filter(|c| !c.is_whitespace()).count();
         ExtractedPage {
-            text,
-            needs_ocr: visible < MIN_PAGE_CHARS,
+            text: clean_text(raw),
             too_small: false,
             photo: None,
         }
     }
 }
 
-/// Sent to the window while photos are being read.
+/// Sent to the window while photos or scanned pages are being read.
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
-    /// The photo being read, from 0.
+    /// The page being read, from 0.
     pub page: usize,
     pub pages: usize,
     #[serde(flatten)]
@@ -80,8 +74,19 @@ fn extract(
     on_progress: &(dyn Fn(Progress) + Sync),
 ) -> Result<Extraction, SelectionError> {
     let files = file_info::select(&[], paths)?;
+    // Reads a picture of a page, and tells the window how it goes.
+    let read = |open: &dyn Fn() -> Result<DynamicImage, FileError>, page, pages| {
+        let on_step = |step| on_progress(Progress { page, pages, step });
+        let photo = ocr::read_photo(open, ocr_dirs, &on_step)?;
+        Ok(ExtractedPage {
+            text: clean_text(&photo.text),
+            too_small: photo.too_small,
+            photo: Some(photo.view),
+        })
+    };
+
     let mut pages = Vec::new();
-    for (page, file) in files.iter().enumerate() {
+    for (index, file) in files.iter().enumerate() {
         let path = Path::new(&file.path);
         match file.kind {
             FileKind::Docx => {
@@ -89,26 +94,26 @@ fn extract(
                 pages.push(ExtractedPage::stored(&text));
             }
             FileKind::Pdf => {
-                let texts = pdf::engine(pdf_dirs)
-                    .and_then(|pdfium| pdf::page_texts(pdfium, path))
+                let document = pdf::engine(pdf_dirs)
+                    .and_then(|pdfium| pdf::open(pdfium, path))
                     .map_err(named(file))?;
-                pages.extend(texts.iter().map(|text| ExtractedPage::stored(text)));
+                let count = document.pages().len() as usize;
+                for (index, page) in document.pages().iter().enumerate() {
+                    let text = pdf::page_text(&page);
+                    let stored = ExtractedPage::stored(&text);
+                    pages.push(if pdf::is_scan(&page, &text) {
+                        let scan =
+                            read(&|| pdf::page_image(&page), index, count).map_err(named(file))?;
+                        // Nothing found on the picture: the few characters stored are better.
+                        if scan.text.is_empty() { stored } else { scan }
+                    } else {
+                        stored
+                    });
+                }
             }
             FileKind::Png | FileKind::Jpg | FileKind::Webp => {
-                let on_step = |step| {
-                    on_progress(Progress {
-                        page,
-                        pages: files.len(),
-                        step,
-                    })
-                };
-                let photo = ocr::read_photo(path, ocr_dirs, &on_step).map_err(named(file))?;
-                pages.push(ExtractedPage {
-                    text: clean_text(&photo.text),
-                    needs_ocr: false,
-                    too_small: photo.too_small,
-                    photo: Some(photo.view),
-                });
+                let photo = read(&|| ocr::open_photo(path), index, files.len());
+                pages.push(photo.map_err(named(file))?);
             }
         }
     }
@@ -259,7 +264,7 @@ mod tests {
         let result = read_fixture("contract-fr.docx");
         let text = all_text(&result);
         assert_eq!(result.pages.len(), 1);
-        assert!(!result.pages[0].needs_ocr);
+        assert!(result.pages[0].photo.is_none());
         assert_eq!(result.direction, Direction::Ltr);
         assert!(text.starts_with("Contrat de bail à usage d'habitation\n"));
         assert!(text.contains("M. Karim El Fassi, titulaire de la CIN n° AB123456"));
@@ -285,7 +290,7 @@ mod tests {
             all_text(&from_pdf),
             all_text(&from_docx).replace('\u{200E}', "")
         );
-        assert!(from_pdf.pages.iter().all(|p| !p.needs_ocr));
+        assert!(from_pdf.pages.iter().all(|p| p.photo.is_none()));
         from_pdf
     }
 
@@ -332,7 +337,7 @@ mod tests {
     fn reads_an_arabic_photo() {
         let result = read_fixture("contract-ar-photo.jpg");
         assert_eq!(result.direction, Direction::Rtl);
-        assert!(result.pages[0].photo.is_some() && !result.pages[0].needs_ocr);
+        assert!(result.pages[0].photo.is_some());
         assert_keeps(
             &result.pages[0].text,
             &[
@@ -392,6 +397,40 @@ mod tests {
                 .iter()
                 .any(|s| matches!(s, Step::Read { done, total } if done == total))
         );
+    }
+
+    /// Page 1 is digital. Page 2 is a scan with a line of text added by the scanning app, which must
+    /// not pass for the page's text.
+    #[test]
+    fn reads_the_scanned_pages_of_a_pdf() {
+        let progress = Mutex::new(Vec::new());
+        let result = read(fixture("contract-mixed.pdf"), &|p| {
+            progress.lock().unwrap().push((p.page, p.pages))
+        })
+        .unwrap();
+        let [digital, scan] = &result.pages[..] else {
+            panic!("{} pages", result.pages.len());
+        };
+        assert_eq!(digital.text, read_fixture("contract-fr.pdf").pages[0].text);
+        assert!(digital.photo.is_none());
+
+        assert_keeps(
+            &scan.text,
+            &[
+                "كريم الفاسي",
+                "سلمى بنعلي",
+                "AB123456",
+                "CD654321",
+                "4500,00",
+                "15 يناير 2026",
+            ],
+        );
+        // Read at the scan's own size, and as it is: it has no shadow.
+        let photo = scan.photo.as_ref().unwrap();
+        assert_eq!(photo.cleaning, Cleaning::None);
+        assert!(photo.height == 2000 && !scan.too_small);
+        // Only the scanned page takes long enough to be followed.
+        assert!(progress.into_inner().unwrap().iter().all(|p| *p == (1, 2)));
     }
 
     /// This one is stored sideways, with the note phones add to say how to turn it.

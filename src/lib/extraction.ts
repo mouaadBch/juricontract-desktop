@@ -4,11 +4,9 @@ import { callRust, loadPicture, type FileInfo } from "./fileInfo";
 /** Mirrors `Extraction` in src-tauri/src/extract.rs, and `PhotoView` in ocr.rs. */
 export type ExtractedPage = {
   text: string;
-  /** A scanned PDF page, with no usable text layer: it still waits for OCR. */
-  needsOcr: boolean;
-  /** The photo is too small to be read reliably. */
+  /** The picture is too small to be read reliably. */
   tooSmall: boolean;
-  /** For a photo: how it was read. Its text can contain reading mistakes. */
+  /** For a photo or a scanned PDF page: how it was read. Its text can contain reading mistakes. */
   photo: PhotoView | null;
 };
 
@@ -35,14 +33,14 @@ export type Extraction = {
   direction: "rtl" | "ltr";
 };
 
-/** Sent by Rust while photos are read; `page` counts from 0. PDF and DOCX are too quick to need it. */
+/** Sent by Rust while photos and scanned pages are read; `page` counts from 0. Stored text is too quick to need it. */
 export type Progress = { page: number; pages: number } & (
   | { step: "prepare" }
   | { step: "find" }
   | { step: "read"; done: number; total: number }
 );
 
-/** Reads the text of the selection on this computer (DOCX, digital PDF, photos through OCR). */
+/** Reads the text of the selection on this computer (DOCX, PDF, photos; pictures go through OCR). */
 export const extractText = (files: FileInfo[], onProgress: (progress: Progress) => void) =>
   callRust<Extraction>("extract_text", {
     paths: files.map((f) => f.path),

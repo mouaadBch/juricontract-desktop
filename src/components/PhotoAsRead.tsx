@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { loadPhotoAsRead, type PhotoView } from "../lib/extraction";
-import { loadImageUrl, type FileInfo } from "../lib/fileInfo";
 
 type Props = {
-  file: FileInfo;
   /** Page number, from 0. */
   page: number;
   photo: PhotoView;
+  /** Loads the page as the user gave it, as a URL for an <img>. */
+  loadOriginal: () => Promise<string>;
 };
 
 const CLEANING_LABELS: Record<PhotoView["cleaning"], string> = {
@@ -17,15 +17,15 @@ const CLEANING_LABELS: Record<PhotoView["cleaning"], string> = {
 
 /**
  * The picture the OCR really read, with a frame around each line it found: a part of the page with no
- * frame was not read. The user can compare with the photo they gave.
+ * frame was not read. The user can compare with the photo or the page they gave.
  */
-export function PhotoAsRead({ file, page, photo }: Props) {
+export function PhotoAsRead({ page, photo, loadOriginal }: Props) {
   const [showOriginal, setShowOriginal] = useState(false);
   const [showFrames, setShowFrames] = useState(true);
   const asRead = useImageUrl(() => loadPhotoAsRead(page), `read-${page}`);
   // The original is only loaded the first time it is asked for.
   const [wanted, setWanted] = useState(false);
-  const original = useImageUrl(wanted ? () => loadImageUrl(file) : null, file.path);
+  const original = useImageUrl(wanted ? loadOriginal : null, `original-${page}`);
 
   const shown = showOriginal ? original : asRead;
   const count = (trust: string) => photo.lines.filter((l) => l.trust === trust).length;
@@ -45,7 +45,7 @@ export function PhotoAsRead({ file, page, photo }: Props) {
               setShowOriginal(true);
             }}
           >
-            Photo d'origine
+            Image d'origine
           </button>
         </div>
         {!showOriginal && (
@@ -61,7 +61,7 @@ export function PhotoAsRead({ file, page, photo }: Props) {
           <p className="message-error">Impossible d'afficher cette image.</p>
         ) : shown.url ? (
           <>
-            <img src={shown.url} alt={showOriginal ? "Photo d'origine" : "Image lue par l'application"} />
+            <img src={shown.url} alt={showOriginal ? "Image d'origine" : "Image lue par l'application"} />
             {!showOriginal && showFrames && (
               <svg viewBox={`0 0 ${photo.width} ${photo.height}`} aria-hidden="true">
                 {photo.lines.map((line, i) => (

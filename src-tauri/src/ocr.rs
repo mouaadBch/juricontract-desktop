@@ -1,4 +1,4 @@
-//! OCR: the text of a photo, read on this computer with two engines, each doing what it is best at.
+//! OCR: the text of a photo or a scanned page, read on this computer with two engines, each doing what it is best at.
 //! 0. A photo of paper is cleaned first: UVDoc (run by ONNX Runtime) flattens the page, and
 //!    photo_prep takes out the shadows. Flattening harms pages that are already flat, so a scan is
 //!    read as it is, and a photo is read both ways: the better reading is kept.
@@ -280,15 +280,15 @@ struct Version {
     boxes: Vec<LineBox>,
 }
 
-/// The text of one photo, in reading order. Empty when no text is found on it.
+/// The text of one photo or scanned page, in reading order. Empty when no text is found on it.
 pub fn read_photo(
-    path: &Path,
+    open: impl FnOnce() -> Result<DynamicImage, FileError>,
     model_dirs: &[PathBuf],
     on_step: &(dyn Fn(Step) + Sync),
 ) -> Result<PhotoText, FileError> {
     on_step(Step::Prepare);
     let engine = engine(model_dirs)?;
-    let photo = open_photo(path)?;
+    let photo = open()?;
     let gray = photo.to_luma8();
     let versions = if photo_prep::is_evenly_lit(&gray) {
         vec![(Cleaning::None, photo)]
@@ -407,7 +407,7 @@ fn middle_height(boxes: &[LineBox]) -> Option<f32> {
 }
 
 /// Opens a photo the right way up: phones store photos sideways with a note saying how to turn them.
-fn open_photo(path: &Path) -> Result<DynamicImage, FileError> {
+pub fn open_photo(path: &Path) -> Result<DynamicImage, FileError> {
     let open = || -> image::ImageResult<DynamicImage> {
         // The format comes from the file's content, as in file_info, not from its name.
         let mut decoder = ImageReader::open(path)?
