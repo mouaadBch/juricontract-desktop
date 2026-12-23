@@ -34,7 +34,7 @@ jobs:
           # Apple chips (M1 and later) only: the OCR runtime has no ready-made version for Intel Macs.
           - { name: Mac, os: macos-15, bundles: dmg }
           # The oldest Ubuntu the OCR runtime works on.
-          - { name: Linux, os: ubuntu-24.04, bundles: "deb,rpm,appimage" }
+          - { name: Linux, os: ubuntu-24.04, bundles: appimage }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -94,8 +94,6 @@ jobs:
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/dmg/*.dmg
-            src-tauri/target/release/bundle/deb/*.deb
-            src-tauri/target/release/bundle/rpm/*.rpm
             src-tauri/target/release/bundle/appimage/*.AppImage
           if-no-files-found: error
           retention-days: 14
