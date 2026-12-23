@@ -8,7 +8,7 @@ use crate::{docx, pdf, pdf_layout};
 use image::DynamicImage;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::ipc::{Channel, Response};
 use unicode_normalization::UnicodeNormalization;
 
@@ -35,7 +35,7 @@ impl ExtractedPage {
 }
 
 /// Sent to the window while photos or scanned pages are being read.
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     /// The page being read, from 0.
@@ -45,10 +45,10 @@ pub struct Progress {
     pub step: Step,
 }
 
-/// The pictures of the last contract read, one per page. They show a private contract, so they are
+/// The pictures of the contract being read, or of the last one read, one per page. They show a private contract, so they are
 /// only kept in memory, never written to disk, and dropped as soon as the selection changes.
 #[derive(Default)]
-pub struct ReadPhotos(Mutex<Vec<Option<Vec<u8>>>>);
+pub struct ReadPhotos(Mutex<Vec<Option<Arc<Vec<u8>>>>>);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -142,7 +142,11 @@ pub async fn extract_text(
     let pdf_dirs = crate::resource_dirs(&app, "pdfium");
     let ocr_dirs = crate::resource_dirs(&app, "ocr");
     // The reading goes on even if the window no longer listens.
-    let report = |progress| {
+    let report = |progress: Progress| {
+        // Kept first: the window asks for the picture as soon as it gets the message.
+        if let Step::Find { picture, .. } = &progress.step {
+            photos.set(progress.page, picture.clone());
+        }
         let _ = on_progress.send(progress);
     };
     let mut extraction = extract(&paths, &pdf_dirs, &ocr_dirs, &report)?;
@@ -162,7 +166,7 @@ pub fn photo_as_read(
 ) -> Result<Response, FileError> {
     let photos = photos.0.lock().map_err(|_| FileError::Unreadable)?;
     match photos.get(page) {
-        Some(Some(picture)) => Ok(Response::new(picture.clone())),
+        Some(Some(picture)) => Ok(Response::new(picture.to_vec())),
         _ => Err(FileError::PageNotFound),
     }
 }
@@ -174,7 +178,16 @@ pub fn forget_photos(photos: tauri::State<'_, ReadPhotos>) {
 }
 
 impl ReadPhotos {
-    fn replace(&self, pictures: Vec<Option<Vec<u8>>>) {
+    fn set(&self, page: usize, picture: Arc<Vec<u8>>) {
+        if let Ok(mut kept) = self.0.lock() {
+            if kept.len() <= page {
+                kept.resize(page + 1, None);
+            }
+            kept[page] = Some(picture);
+        }
+    }
+
+    fn replace(&self, pictures: Vec<Option<Arc<Vec<u8>>>>) {
         if let Ok(mut kept) = self.0.lock() {
             *kept = pictures;
         }
@@ -390,13 +403,43 @@ mod tests {
         assert_eq!(photo.cleaning, Cleaning::FlatAndLight);
         assert!(photo.picture.starts_with(&[0xFF, 0xD8]) && photo.lines.len() >= 10);
 
+        // The user sees the work in this order: the clean picture, its lines, then their text.
         let steps = steps.into_inner().unwrap();
-        assert_eq!(steps[..2], [Step::Prepare, Step::Find]);
-        assert!(
-            steps
-                .iter()
-                .any(|s| matches!(s, Step::Read { done, total } if done == total))
-        );
+        let [
+            Step::Prepare,
+            Step::Find {
+                cleaning,
+                width,
+                height,
+                picture,
+            },
+            Step::Read { lines, total },
+            read @ ..,
+        ] = &steps[..]
+        else {
+            panic!("{steps:?}");
+        };
+        assert_eq!(*cleaning, Cleaning::FlatAndLight);
+        assert_eq!((*width, *height), (photo.width, photo.height));
+        assert_eq!(picture, &photo.picture);
+        assert_eq!(read.len(), *total);
+        // Each line shown is read once, with the text it has at the end.
+        let mut read_live = vec![None; lines.len()];
+        for step in read {
+            if let Step::Line {
+                index: Some(index),
+                text,
+                ..
+            } = step
+            {
+                assert!(read_live[*index].replace(text.as_str()).is_none());
+            }
+        }
+        assert_eq!(photo.lines.len(), lines.len());
+        for line in &photo.lines {
+            let index = lines.iter().position(|corners| *corners == line.corners);
+            assert_eq!(read_live[index.unwrap()], Some(line.text.as_str()));
+        }
     }
 
     /// Page 1 is digital. Page 2 is a scan with a line of text added by the scanning app, which must

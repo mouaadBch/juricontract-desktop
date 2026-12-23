@@ -101,6 +101,10 @@ export const pdfPageCount = (file: FileInfo) => callRust<number>("pdf_page_count
 export const loadPdfPageUrl = (file: FileInfo, page: number) =>
   loadPicture("render_pdf_page", { path: file.path, page }, "image/png", file);
 
+/** A page of the selection as the user gave it: a photo, or a page of the PDF. Counted from 0. */
+export const loadPageUrl = (files: FileInfo[], page: number) =>
+  files[0].kind === "pdf" ? loadPdfPageUrl(files[0], page) : loadImageUrl(files[page]);
+
 export const openInDefaultApp = (file: FileInfo) => callRust<void>("open_in_default_app", { path: file.path }, file);
 
 export function errorMessage(error: SelectionError): string {

@@ -78,6 +78,8 @@ pub fn clean_word(text: &str) -> String {
 
 /// A detected piece of a line, on the page once the photo's tilt is taken out.
 struct Piece {
+    /// Its place in the list of lines found.
+    index: usize,
     left: f32,
     right: f32,
     y: f32,
@@ -87,23 +89,36 @@ struct Piece {
     words: Vec<Word>,
 }
 
+/// Puts the lines found on a photo from the top of the page down, whatever its tilt.
+pub fn sort_top_down(lines: &mut [LineBox]) {
+    let tilt = page_tilt(lines.iter());
+    let depth = |line: &LineBox| {
+        let [x, y] = line.center();
+        y * tilt.cos() - x * tilt.sin()
+    };
+    lines.sort_by(|a, b| depth(a).total_cmp(&depth(b)));
+}
+
 /// The text of one line on its own.
 pub fn line_text(words: Vec<Word>) -> String {
     let (arabic, latin) = count_letters(words.iter());
     order_words(words, arabic > latin)
 }
 
-/// The text of the page: one line per paragraph, in reading order.
-pub fn page_text(found: Vec<(LineBox, Vec<Word>)>) -> String {
-    let tilt = page_tilt(&found);
+/// The text of the page (one line per paragraph, in reading order), and the lines found in that
+/// order, by their place in `found`. Lines with no word are left out.
+pub fn page_text(found: Vec<(LineBox, Vec<Word>)>) -> (String, Vec<usize>) {
+    let tilt = page_tilt(found.iter().map(|(line, _)| line));
     let mut pieces: Vec<Piece> = found
         .into_iter()
-        .filter(|(_, words)| !words.is_empty())
-        .map(|(line, words)| {
+        .enumerate()
+        .filter(|(_, (_, words))| !words.is_empty())
+        .map(|(index, (line, words))| {
             let [x, y] = line.center();
             let half = line.width() / 2.0;
             let x_flat = x * tilt.cos() + y * tilt.sin();
             Piece {
+                index,
                 left: x_flat - half,
                 right: x_flat + half,
                 y: y * tilt.cos() - x * tilt.sin(),
@@ -122,19 +137,20 @@ pub fn page_text(found: Vec<(LineBox, Vec<Word>)>) -> String {
 
     let (arabic, latin) = count_letters(pieces.iter().flat_map(|p| &p.words));
     let page_rtl = arabic > latin;
+    let mut order = Vec::with_capacity(pieces.len());
     let lines: Vec<Line> = group_rows(pieces)
         .into_iter()
-        .map(|row| join_row(row, page_rtl))
+        .map(|row| join_row(row, page_rtl, &mut order))
         .collect();
-    pdf_layout::join_paragraphs(&lines, |a, b| a.max(b) < SAME_FONT * a.min(b))
+    let text = pdf_layout::join_paragraphs(&lines, |a, b| a.max(b) < SAME_FONT * a.min(b));
+    (text, order)
 }
 
 /// The lean of the whole photo: the middle value among its long lines.
-fn page_tilt(found: &[(LineBox, Vec<Word>)]) -> f32 {
-    let mut angles: Vec<f32> = found
-        .iter()
-        .filter(|(line, _)| line.width() > 4.0 * line.height())
-        .map(|(line, _)| line.angle())
+fn page_tilt<'a>(lines: impl Iterator<Item = &'a LineBox>) -> f32 {
+    let mut angles: Vec<f32> = lines
+        .filter(|line| line.width() > 4.0 * line.height())
+        .map(LineBox::angle)
         .collect();
     angles.sort_by(f32::total_cmp);
     angles.get(angles.len() / 2).copied().unwrap_or(0.0)
@@ -182,7 +198,8 @@ fn row_offset(row: &[Piece], piece: &Piece) -> Option<f32> {
     (offset < SAME_ROW * near.height.min(piece.height)).then_some(offset)
 }
 
-fn join_row(mut row: Vec<Piece>, page_rtl: bool) -> Line {
+/// Joins the pieces of a row into one line, and adds them to `order` as they are read.
+fn join_row(mut row: Vec<Piece>, page_rtl: bool, order: &mut Vec<usize>) -> Line {
     let (arabic, latin) = count_letters(row.iter().flat_map(|p| &p.words));
     let rtl = if page_rtl {
         arabic * MOSTLY >= latin
@@ -193,6 +210,7 @@ fn join_row(mut row: Vec<Piece>, page_rtl: bool) -> Line {
     if rtl {
         row.reverse();
     }
+    order.extend(row.iter().map(|p| p.index));
     Line {
         left: row.iter().map(|p| p.left).fold(f32::MAX, f32::min),
         right: row.iter().map(|p| p.right).fold(f32::MIN, f32::max),
@@ -347,7 +365,7 @@ mod tests {
             (flat(0.0, 890.0, 30.0), one("Adresse")),
             (flat(0.0, 500.0, 100.0), one("Tanger")),
         ];
-        let text = page_text(page);
+        let (text, _) = page_text(page);
         assert!(text.starts_with("Nom BENALI"), "{text}");
         assert!(!text.contains("Nom Adresse"), "{text}");
     }
@@ -371,7 +389,11 @@ mod tests {
             (leaning(550.0, 1000.0, 0.0), one("deux")),
             (leaning(550.0, 1000.0, 60.0), one("quatre")),
         ];
-        assert_eq!(page_text(page), "un deux trois quatre");
+        // "deux" was found third, but it is read second.
+        assert_eq!(
+            page_text(page),
+            ("un deux trois quatre".to_string(), vec![0, 2, 1, 3])
+        );
     }
 
     #[test]

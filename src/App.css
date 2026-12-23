@@ -9,6 +9,7 @@
   --primary-foreground: hsl(0 0% 9%);
   --danger: hsl(0 72% 45%);
   --good: hsl(150 60% 32%);
+  --check: hsl(28 95% 38%);
 
   font-family: Cairo, system-ui, "Segoe UI", Roboto, sans-serif;
   color: var(--foreground);
@@ -26,6 +27,7 @@
     --primary: hsl(44 90% 61%);
     --danger: hsl(0 80% 65%);
     --good: hsl(150 50% 55%);
+    --check: hsl(35 95% 58%);
   }
 }
 
@@ -35,9 +37,10 @@ body {
 
 /* Small, secondary text. */
 .drop-hint,
-.extracted-summary,
+.live-detail,
+.live-private,
+.photo-compare,
 .photo-caption,
-.reading-private,
 .extracted-page-title,
 .file-list-hint,
 .preview-counter,
@@ -126,13 +129,10 @@ body {
 }
 
 .extracted {
+  scroll-margin-top: 1rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-}
-
-.extracted-summary {
-  margin: 0;
 }
 
 .extracted-page {
@@ -179,54 +179,6 @@ body {
   min-width: 0;
 }
 
-.photo-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.photo-tabs {
-  display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.photo-tabs button {
-  padding: 0.35rem 0.75rem;
-  border: none;
-  font: inherit;
-  font-size: 0.875rem;
-  color: var(--foreground);
-  background: transparent;
-  cursor: pointer;
-}
-
-.photo-tabs button[aria-pressed="true"] {
-  font-weight: 600;
-  color: var(--primary-foreground);
-  background: var(--primary);
-}
-
-.photo-tabs button:focus-visible {
-  outline: 2px solid var(--foreground);
-  outline-offset: -3px;
-}
-
-.photo-frames {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.photo-frames input {
-  accent-color: var(--primary);
-}
-
 .photo-page {
   position: relative;
   border: 1px solid var(--border);
@@ -235,21 +187,11 @@ body {
   background: var(--surface);
 }
 
-.photo-page img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.photo-page svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
 /* The page under the frames is always light, so these colors don't follow dark mode. */
 .photo-page polygon {
+  transform-box: fill-box;
+  transform-origin: right;
+  animation: open-frame 0.35s ease-out backwards;
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
 }
@@ -261,17 +203,14 @@ body {
 
 .line-check {
   fill: hsl(35 95% 50% / 0.16);
-  stroke: hsl(30 95% 42%);
+  stroke: hsl(28 95% 38%);
+  stroke-dasharray: 6 3;
 }
 
 .line-unread {
   fill: hsl(0 75% 50% / 0.12);
   stroke: hsl(0 72% 45%);
   stroke-dasharray: 5 4;
-}
-
-.photo-page polygon:hover {
-  fill: hsl(210 90% 50% / 0.2);
 }
 
 .photo-caption {
@@ -302,7 +241,8 @@ body {
 }
 
 .legend-check::before {
-  border-color: hsl(33 95% 48%);
+  border-color: var(--check);
+  border-style: dashed;
 }
 
 .legend-unread::before {
@@ -310,92 +250,390 @@ body {
   border-style: dashed;
 }
 
-.reading {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 1.25rem 1.5rem;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-}
-
-.reading p {
-  margin: 0;
-}
-
-.reading-title {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  align-items: baseline;
-  font-weight: 600;
-}
-
-.reading-file {
-  font-size: 0.875rem;
-  font-weight: 400;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.reading-bar {
+/* The clean picture lies on top of the one the user gave. */
+.photo-page img,
+.photo-page svg,
+.live-page img,
+.live-page svg {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: 0.5rem;
-  accent-color: var(--primary);
+  height: 100%;
 }
 
-.reading-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+.photo-page polygon.is-pointed {
+  fill: hsl(210 90% 50% / 0.25);
 }
 
-.reading-step {
+.photo-compare {
   display: flex;
   align-items: center;
   gap: 0.75rem;
 }
 
-.reading-step.is-waiting {
+.photo-compare input {
+  flex: 1;
+  min-width: 0;
+  height: 2rem;
+  accent-color: var(--primary);
+}
+
+.read-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.read-lines li {
+  animation: arrive 0.3s ease-out backwards;
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 6px;
+}
+
+.read-lines li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.read-lines li::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 2px solid var(--good);
+  border-radius: 3px;
+}
+
+.read-lines li.is-check::before {
+  border: 2px dashed var(--check);
+}
+
+.read-lines li.is-pointed {
+  background: hsl(210 90% 50% / 0.16);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The journey of a picture: one bar per step. */
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.step {
+  font-size: 0.9375rem;
   color: var(--muted);
 }
 
-.reading-step.is-current {
-  font-weight: 600;
+.step.is-done,
+.step.is-current {
+  color: var(--foreground);
 }
 
-.reading-mark {
-  flex-shrink: 0;
+.step.is-current {
+  font-weight: 700;
+}
+
+.step-bar {
+  display: block;
+  height: 5px;
+  margin-bottom: 0.4rem;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.step-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--primary);
+  transition: width 0.25s;
+}
+
+/* Work of unknown length: the bar breathes instead of showing a made-up progress. */
+.step-bar.is-unknown > span {
+  animation: breathe 1.1s ease-in-out infinite alternate;
+}
+
+/* The live screen: what happens to the picture while it is read. */
+.live {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  scroll-margin-top: 1rem;
+}
+
+.live p {
+  margin: 0;
+}
+
+.live.is-simple {
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.live-bar {
+  width: 100%;
+  height: 0.5rem;
+  accent-color: var(--primary);
+}
+
+.live-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.9rem;
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.live-detail {
+  font-weight: 400;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+/* The page is alone in the middle, then moves aside to make room for its text. */
+.live-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0fr);
+  transition: grid-template-columns 0.6s ease;
+}
+
+.live-work.is-open {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* The whole page fits in the window, under the steps. */
+.live-page {
+  position: relative;
+  justify-self: center;
+  width: min(100%, max(18rem, (100vh - 17rem) * var(--ratio)));
+  aspect-ratio: var(--ratio);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+/* A light passes over the picture while it is being cleaned. */
+.live-light {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, hsl(44 95% 70% / 0.5), transparent);
+  animation: pass 1.5s linear infinite;
+}
+
+.live-clean {
+  clip-path: inset(0 100% 0 0);
+}
+
+.live-clean.is-wiping {
+  clip-path: inset(0);
+  animation: uncover var(--reveal) ease-in-out;
+}
+
+/* Moves with the edge of the clean picture. */
+.live-edge {
+  position: absolute;
+  inset-block: 0;
+  left: 100%;
+  width: 3px;
+  background: hsl(42 87% 58%);
+  box-shadow: 0 0 16px 4px hsl(42 87% 58% / 0.6);
+  animation: follow-edge var(--reveal) ease-in-out;
+}
+
+.live-frame {
+  fill: transparent;
+  stroke: hsl(211 73% 45%);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  /* Arabic and French lines alike: a frame opens from its right end. */
+  transform-box: fill-box;
+  transform-origin: right;
+  animation: open-frame 0.35s ease-out backwards;
+}
+
+.live-frame.is-read {
+  fill: hsl(42 87% 58% / 0.18);
+  animation: light-up 0.9s ease-out;
+}
+
+.live-text {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Out of the flow, so a long text scrolls instead of stretching the page beside it. */
+.live-text > div {
+  position: absolute;
+  inset: 0 0 0 1.5rem;
+  overflow-y: auto;
+}
+
+.live-text p {
+  padding: 0.1rem 0;
+  line-height: 1.6;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  animation: arrive 0.3s ease-out;
+}
+
+/* Every page of a long contract. */
+.pages {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.pages-count {
+  flex: none;
+  font-weight: 700;
+}
+
+.pages ol {
+  list-style: none;
+  margin: 0;
+  padding: 2px;
+  min-width: 0;
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+}
+
+.pages li {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 58px;
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border: 2px solid var(--border);
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.is-current .reading-mark {
-  border-color: var(--primary);
-}
-
-.is-done .reading-mark {
-  border-color: var(--good);
-  color: var(--good);
-}
-
-.reading-hint {
-  font-weight: 400;
+  border-radius: 4px;
+  overflow: hidden;
+  outline: 1px solid var(--border);
+  font-size: 0.875rem;
   color: var(--muted);
+  background: var(--surface);
 }
 
-.reading-count {
-  margin-inline-start: auto;
-  font-variant-numeric: tabular-nums;
+.pages li.is-current {
+  outline: 2px solid var(--primary);
+  color: var(--foreground);
+  font-weight: 700;
+}
+
+.pages img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.pages li.is-done span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 999px;
+  font-weight: 700;
+  color: hsl(0 0% 100%);
+  background: hsl(150 60% 28%);
+}
+
+/* The thumbnail is already there while its page is read: its number stays readable on it. */
+.pages li.is-current img + span {
+  position: relative;
+  padding: 0 0.4rem;
+  border-radius: 4px;
+  color: hsl(0 0% 9%);
+  background: hsl(44 90% 61%);
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.35;
+  }
+}
+
+@keyframes pass {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(334%);
+  }
+}
+
+@keyframes uncover {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+@keyframes follow-edge {
+  from {
+    left: 0;
+  }
+}
+
+@keyframes open-frame {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+@keyframes light-up {
+  from {
+    fill: hsl(42 87% 58% / 0.65);
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live *,
+  .steps *,
+  .photo-page polygon,
+  .read-lines li {
+    animation: none;
+    transition: none;
+  }
+
+  .live-light {
+    display: none;
+  }
 }
 
 .extracted-page-title {

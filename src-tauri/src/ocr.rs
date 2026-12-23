@@ -24,7 +24,7 @@ use oar_ocr::processors::LimitType;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use tesseract_rs::{TessPageIteratorLevel, TessPageSegMode, TesseractAPI};
 
 const DETECTOR_FILE: &str = "pp-ocrv6_small_det.onnx";
@@ -207,17 +207,35 @@ fn words_in_mode(api: &TesseractAPI, line: &GrayImage, mode: TessPageSegMode) ->
     }
 }
 
-/// What is being done to a photo, to keep the user informed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// What is being done to a photo, to show the user the work as it happens. When a photo is read in
+/// two versions, only one of them is shown: the flattened one, nearly always the one kept.
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "step")]
 pub enum Step {
     /// Opening it and, for a photo of paper, taking out the curves and shadows.
     Prepare,
-    /// Looking for the text lines.
-    Find,
-    /// Reading them. A photo read both ways counts its lines twice.
-    Read { done: usize, total: usize },
+    /// The picture is ready, and the text lines are being looked for on it.
+    Find {
+        cleaning: Cleaning,
+        width: u32,
+        height: u32,
+        /// As a JPEG file, asked for on its own (see extract::photo_as_read).
+        #[serde(skip)]
+        picture: Arc<Vec<u8>>,
+    },
+    /// The lines found on that picture, from the top down. `total` also counts those of the version
+    /// not shown.
+    Read { lines: Vec<Corners>, total: usize },
+    /// One more line was read. `index` is its place in `lines`, or none for the version not shown.
+    Line {
+        index: Option<usize>,
+        text: String,
+        done: usize,
+    },
 }
+
+/// Top left, top right, bottom right, bottom left, in pixels of the picture shown.
+type Corners = [[f32; 2]; 4];
 
 /// How the photo was cleaned before the reading that was kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -246,8 +264,7 @@ pub enum Trust {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReadLine {
-    /// Top left, top right, bottom right, bottom left, in pixels of the picture.
-    pub corners: [[f32; 2]; 4],
+    pub corners: Corners,
     pub trust: Trust,
     pub text: String,
 }
@@ -259,10 +276,11 @@ pub struct PhotoView {
     pub cleaning: Cleaning,
     pub width: u32,
     pub height: u32,
+    /// In reading order, then those where no word could be read.
     pub lines: Vec<ReadLine>,
     /// As a JPEG file. Sent on its own (see extract::photo_as_read): too big for JSON.
     #[serde(skip)]
-    pub picture: Vec<u8>,
+    pub picture: Arc<Vec<u8>>,
 }
 
 /// What was read on a photo.
@@ -300,11 +318,19 @@ pub fn read_photo(
         ]
     };
 
-    on_step(Step::Find);
-    let versions = versions
+    let shown = versions.len() - 1;
+    let mut picture = Picture::of(&versions[shown].1)?;
+    on_step(Step::Find {
+        cleaning: versions[shown].0,
+        width: picture.width,
+        height: picture.height,
+        picture: picture.jpeg.clone(),
+    });
+    let mut versions = versions
         .into_iter()
         .map(|(cleaning, photo)| {
-            let boxes = engine.find_lines(&photo)?;
+            let mut boxes = engine.find_lines(&photo)?;
+            ocr_layout::sort_top_down(&mut boxes);
             Ok(Version {
                 cleaning,
                 photo,
@@ -313,23 +339,38 @@ pub fn read_photo(
         })
         .collect::<Result<Vec<_>, FileError>>()?;
 
-    let total = versions.iter().map(|v| v.boxes.len()).sum();
+    let lines = versions[shown].boxes.iter();
+    on_step(Step::Read {
+        lines: lines.map(|line| picture.corners(line)).collect(),
+        total: versions.iter().map(|v| v.boxes.len()).sum(),
+    });
     let done = AtomicUsize::new(0);
-    on_step(Step::Read { done: 0, total });
-    let on_line = || {
-        let done = done.fetch_add(1, Ordering::Relaxed) + 1;
-        on_step(Step::Read { done, total });
+    let on_line = |version: usize, index: usize, words: &[Word]| {
+        let is_shown = version == shown;
+        on_step(Step::Line {
+            index: is_shown.then_some(index),
+            text: if is_shown {
+                ocr_layout::line_text(words.to_vec())
+            } else {
+                String::new()
+            },
+            done: done.fetch_add(1, Ordering::Relaxed) + 1,
+        });
     };
-    let mut best: Option<(f32, Version, Vec<Vec<Word>>)> = None;
-    for version in versions {
-        let words = read_lines(engine, &version.photo.to_luma8(), &version.boxes, &on_line)?;
-        let worth = worth(&words);
-        if best.as_ref().is_none_or(|(most, ..)| worth > *most) {
-            best = Some((worth, version, words));
-        }
+    let mut words = read_lines(engine, &versions, &on_line)?;
+
+    let best = (0..versions.len())
+        .rev() // For equal readings, the last one looked at is kept: the less changed picture.
+        .max_by(|a, b| worth(&words[*a]).total_cmp(&worth(&words[*b])))
+        .ok_or(FileError::Unreadable)?;
+    if best != shown {
+        picture = Picture::of(&versions[best].photo)?;
     }
-    let (_, version, words) = best.ok_or(FileError::Unreadable)?;
-    photo_text(version, words)
+    Ok(photo_text(
+        versions.swap_remove(best),
+        words.swap_remove(best),
+        picture,
+    ))
 }
 
 /// How much text was read, and how well. A version where lines went missing is worth less, even if
@@ -357,46 +398,73 @@ fn trust(words: &[Word]) -> Trust {
     }
 }
 
-fn photo_text(version: Version, words: Vec<Vec<Word>>) -> Result<PhotoText, FileError> {
+fn photo_text(version: Version, words: Vec<Vec<Word>>, picture: Picture) -> PhotoText {
     let Version {
-        cleaning,
-        photo,
-        boxes,
+        cleaning, boxes, ..
     } = version;
-    let longest = photo.width().max(photo.height());
-    let scale = (PICTURE_SIDE as f32 / longest as f32).min(1.0);
-    let picture = if scale < 1.0 {
-        photo.thumbnail(PICTURE_SIDE, PICTURE_SIDE)
-    } else {
-        photo
-    };
-    let (width, height) = (picture.width(), picture.height());
-    let mut jpeg = Vec::new();
-    // JPEG has no transparency, which a PNG screenshot can have.
-    DynamicImage::ImageRgb8(picture.to_rgb8())
-        .write_with_encoder(JpegEncoder::new_with_quality(&mut jpeg, PICTURE_QUALITY))
-        .map_err(|_| FileError::Unreadable)?;
-
-    let lines = boxes
+    let mut lines: Vec<Option<ReadLine>> = boxes
         .iter()
         .zip(&words)
-        .map(|(line, words)| ReadLine {
-            corners: line.0.map(|corner| corner.map(|v| v * scale)),
-            trust: trust(words),
-            text: ocr_layout::line_text(words.clone()),
+        .map(|(line, words)| {
+            Some(ReadLine {
+                corners: picture.corners(line),
+                trust: trust(words),
+                text: ocr_layout::line_text(words.clone()),
+            })
         })
         .collect();
-    Ok(PhotoText {
-        too_small: middle_height(&boxes).is_some_and(|height| height < SMALL_LINE),
-        text: ocr_layout::page_text(boxes.into_iter().zip(words).collect()),
+    let too_small = middle_height(&boxes).is_some_and(|height| height < SMALL_LINE);
+    let (text, order) = ocr_layout::page_text(boxes.into_iter().zip(words).collect());
+    let mut in_order: Vec<ReadLine> = order.iter().filter_map(|&i| lines[i].take()).collect();
+    in_order.extend(lines.into_iter().flatten());
+    PhotoText {
+        too_small,
+        text,
         view: PhotoView {
             cleaning,
+            width: picture.width,
+            height: picture.height,
+            lines: in_order,
+            picture: picture.jpeg,
+        },
+    }
+}
+
+/// A photo as shown to the user: smaller when it is very large.
+struct Picture {
+    jpeg: Arc<Vec<u8>>,
+    width: u32,
+    height: u32,
+    /// Its size compared with the photo's.
+    scale: f32,
+}
+
+impl Picture {
+    fn of(photo: &DynamicImage) -> Result<Picture, FileError> {
+        let longest = photo.width().max(photo.height());
+        let scale = (PICTURE_SIDE as f32 / longest as f32).min(1.0);
+        // JPEG has no transparency, which a PNG screenshot can have.
+        let small = if scale < 1.0 {
+            photo.thumbnail(PICTURE_SIDE, PICTURE_SIDE).to_rgb8()
+        } else {
+            photo.to_rgb8()
+        };
+        let (width, height) = small.dimensions();
+        let mut jpeg = Vec::new();
+        small
+            .write_with_encoder(JpegEncoder::new_with_quality(&mut jpeg, PICTURE_QUALITY))
+            .map_err(|_| FileError::Unreadable)?;
+        Ok(Picture {
+            jpeg: Arc::new(jpeg),
             width,
             height,
-            lines,
-            picture: jpeg,
-        },
-    })
+            scale,
+        })
+    }
+
+    fn corners(&self, line: &LineBox) -> Corners {
+        line.0.map(|corner| corner.map(|v| v * self.scale))
+    }
 }
 
 /// The height of most lines, in pixels of the photo.
@@ -421,42 +489,49 @@ pub fn open_photo(path: &Path) -> Result<DynamicImage, FileError> {
     open().map_err(|_| FileError::Unreadable)
 }
 
-/// Reads every line, several at a time. The result has one entry per box, in the same order.
+/// Reads every line of every version, several at a time. `on_line` is told the version, the line and
+/// its words. The result has one entry per version, then per box, in the same order.
 fn read_lines(
     engine: &Engine,
-    photo: &GrayImage,
-    boxes: &[LineBox],
-    on_line: &(dyn Fn() + Sync),
-) -> Result<Vec<Vec<Word>>, FileError> {
+    versions: &[Version],
+    on_line: &(dyn Fn(usize, usize, &[Word]) + Sync),
+) -> Result<Vec<Vec<Vec<Word>>>, FileError> {
+    let photos: Vec<GrayImage> = versions.iter().map(|v| v.photo.to_luma8()).collect();
+    // The versions advance together, from the top down, so the user sees the page being read
+    // during the whole wait and not only half of it.
+    let longest = versions.iter().map(|v| v.boxes.len()).max().unwrap_or(0);
+    let jobs: Vec<(usize, usize)> = (0..longest)
+        .flat_map(|line| (0..versions.len()).map(move |version| (version, line)))
+        .filter(|&(version, line)| line < versions[version].boxes.len())
+        .collect();
+
     // One core is left free so the computer stays responsive.
     let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
-    let readers = (cores - 1).clamp(1, MAX_READERS).min(boxes.len());
+    let readers = (cores - 1).clamp(1, MAX_READERS).min(jobs.len());
 
     let next = AtomicUsize::new(0);
-    let results: Mutex<Vec<Vec<Word>>> = Mutex::new(vec![Vec::new(); boxes.len()]);
+    let unread = versions.iter().map(|v| vec![Vec::new(); v.boxes.len()]);
+    let results: Mutex<Vec<Vec<Vec<Word>>>> = Mutex::new(unread.collect());
     std::thread::scope(|scope| {
         for _ in 0..readers {
             scope.spawn(|| {
                 let Some(reader) = engine.take_reader() else {
                     return;
                 };
-                loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(line) = boxes.get(i) else {
-                        break;
-                    };
-                    let words = reader.read(&cut_line(photo, line));
+                while let Some(&(version, line)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let image = cut_line(&photos[version], &versions[version].boxes[line]);
+                    let words = reader.read(&image);
+                    on_line(version, line, &words);
                     if let Ok(mut results) = results.lock() {
-                        results[i] = words;
+                        results[version][line] = words;
                     }
-                    on_line();
                 }
                 engine.give_back(reader);
             });
         }
     });
     // Lines are only left unread if no reader could be opened at all.
-    if !boxes.is_empty() && next.load(Ordering::Relaxed) < boxes.len() {
+    if next.load(Ordering::Relaxed) < jobs.len() {
         return Err(FileError::OcrEngineMissing);
     }
     results.into_inner().map_err(|_| FileError::Unreadable)

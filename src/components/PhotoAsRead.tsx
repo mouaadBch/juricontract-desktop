@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { loadPhotoAsRead, type PhotoView } from "../lib/extraction";
+import { turn } from "../lib/turn";
+import { useImageUrl } from "../lib/useImageUrl";
 
 type Props = {
   /** Page number, from 0. */
@@ -7,6 +9,9 @@ type Props = {
   photo: PhotoView;
   /** Loads the page as the user gave it, as a URL for an <img>. */
   loadOriginal: () => Promise<string>;
+  /** The line under the mouse, here or in the text, by its place in `photo.lines`. */
+  pointed: number | null;
+  onPoint: (line: number | null) => void;
 };
 
 const CLEANING_LABELS: Record<PhotoView["cleaning"], string> = {
@@ -17,115 +22,91 @@ const CLEANING_LABELS: Record<PhotoView["cleaning"], string> = {
 
 /**
  * The picture the OCR really read, with a frame around each line it found: a part of the page with no
- * frame was not read. The user can compare with the photo or the page they gave.
+ * frame was not read. A slider uncovers the photo the user gave, to compare.
  */
-export function PhotoAsRead({ page, photo, loadOriginal }: Props) {
-  const [showOriginal, setShowOriginal] = useState(false);
-  const [showFrames, setShowFrames] = useState(true);
-  const asRead = useImageUrl(() => loadPhotoAsRead(page), `read-${page}`);
+export function PhotoAsRead({ page, photo, loadOriginal, pointed, onPoint }: Props) {
+  /** Share of the clean picture shown, in percent; the rest shows the original. */
+  const [shown, setShown] = useState(100);
   // The original is only loaded the first time it is asked for.
   const [wanted, setWanted] = useState(false);
+  const asRead = useImageUrl(() => loadPhotoAsRead(page), `read-${page}`);
   const original = useImageUrl(wanted ? loadOriginal : null, `original-${page}`);
 
-  const shown = showOriginal ? original : asRead;
+  const comparing = shown < 100;
   const count = (trust: string) => photo.lines.filter((l) => l.trust === trust).length;
 
   return (
     <figure className="photo">
-      <div className="photo-bar">
-        <div className="photo-tabs" role="group" aria-label="Image affichée">
-          <button type="button" aria-pressed={!showOriginal} onClick={() => setShowOriginal(false)}>
-            Image lue
-          </button>
-          <button
-            type="button"
-            aria-pressed={showOriginal}
-            onClick={() => {
-              setWanted(true);
-              setShowOriginal(true);
-            }}
-          >
-            Image d'origine
-          </button>
-        </div>
-        {!showOriginal && (
-          <label className="photo-frames">
-            <input type="checkbox" checked={showFrames} onChange={(e) => setShowFrames(e.target.checked)} />
-            Lignes lues
-          </label>
-        )}
-      </div>
-
-      <div className="photo-page">
-        {shown.failed ? (
+      <div className="photo-page" style={{ aspectRatio: `${photo.width} / ${photo.height}` }}>
+        {asRead.failed || (comparing && original.failed) ? (
           <p className="message-error">Impossible d'afficher cette image.</p>
-        ) : shown.url ? (
+        ) : (
           <>
-            <img src={shown.url} alt={showOriginal ? "Image d'origine" : "Image lue par l'application"} />
-            {!showOriginal && showFrames && (
+            {original.url && <img src={original.url} alt="Image d'origine" />}
+            {asRead.url && (
+              <img
+                src={asRead.url}
+                alt="Image lue par l'application"
+                // Until the original is there, uncovering it would show nothing.
+                style={original.url ? { clipPath: `inset(0 ${100 - shown}% 0 0)` } : undefined}
+              />
+            )}
+            {/* The frames belong to the clean picture: they would be misplaced on the original. */}
+            {asRead.url && !comparing && (
               <svg viewBox={`0 0 ${photo.width} ${photo.height}`} aria-hidden="true">
                 {photo.lines.map((line, i) => (
-                  <polygon key={i} className={`line-${line.trust}`} points={line.corners.map((c) => c.join(",")).join(" ")}>
-                    <title>{line.text || "Rien n'a pu être lu ici"}</title>
-                  </polygon>
+                  <polygon
+                    key={i}
+                    className={`line-${line.trust}${i === pointed ? " is-pointed" : ""}`}
+                    style={{ animationDelay: `${turn(i, photo.lines.length)}ms` }}
+                    points={line.corners.map((c) => c.join(",")).join(" ")}
+                    onMouseEnter={() => onPoint(i)}
+                    onMouseLeave={() => onPoint(null)}
+                  />
                 ))}
               </svg>
             )}
           </>
-        ) : (
-          <p className="preview-loading">Chargement…</p>
         )}
       </div>
 
+      {photo.cleaning !== "none" && (
+        <label className="photo-compare">
+          Avant
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={shown}
+            aria-label="Comparer l'image d'origine et l'image nettoyée"
+            onPointerDown={() => setWanted(true)}
+            onChange={(e) => {
+              setWanted(true);
+              setShown(Number(e.target.value));
+            }}
+          />
+          Après
+        </label>
+      )}
+
       <figcaption className="photo-caption">
         {CLEANING_LABELS[photo.cleaning]}
-        {!showOriginal && showFrames && (
-          <>
-            <span className="photo-legend">
-              <Legend trust="good" label="lues" count={count("good")} />
-              <Legend trust="check" label="à vérifier" count={count("check")} />
-              <Legend trust="unread" label="non lues" count={count("unread")} />
-            </span>
-            Une zone sans cadre n'a pas été lue. Survolez un cadre pour voir le texte lu.
-          </>
-        )}
+        <span className="photo-legend">
+          <Legend trust="good" label={["ligne lue", "lignes lues"]} count={count("good")} />
+          <Legend trust="check" label={["ligne à vérifier", "lignes à vérifier"]} count={count("check")} />
+          <Legend trust="unread" label={["ligne non lue", "lignes non lues"]} count={count("unread")} />
+        </span>
+        Une zone sans cadre n'a pas été lue. Même une ligne lue peut contenir une erreur.
       </figcaption>
     </figure>
   );
 }
 
-function Legend({ trust, label, count }: { trust: string; label: string; count: number }) {
+function Legend({ trust, label, count }: { trust: string; label: [string, string]; count: number }) {
   if (count === 0) return null;
   return (
     <span className={`legend legend-${trust}`}>
-      {count} {label}
+      {count} {label[count > 1 ? 1 : 0]}
     </span>
   );
-}
-
-/** Loads an image when `load` is set, and frees it when the component goes away or `key` changes. */
-function useImageUrl(load: (() => Promise<string>) | null, key: string) {
-  const [state, setState] = useState<{ url: string | null; failed: boolean }>({ url: null, failed: false });
-  const wanted = load !== null;
-
-  useEffect(() => {
-    if (!load) return;
-    let mounted = true;
-    let loaded: string | null = null;
-    load()
-      .then((url) => {
-        if (!mounted) return URL.revokeObjectURL(url);
-        loaded = url;
-        setState({ url, failed: false });
-      })
-      .catch(() => mounted && setState({ url: null, failed: true }));
-    return () => {
-      mounted = false;
-      if (loaded) URL.revokeObjectURL(loaded);
-      setState({ url: null, failed: false });
-    };
-    // `load` is a new function at each render; `key` says when the image really changes.
-  }, [key, wanted]);
-
-  return state;
 }

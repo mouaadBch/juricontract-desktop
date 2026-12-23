@@ -1,7 +1,9 @@
-import { useEffect, useRef } from "react";
-import type { ExtractedPage, Extraction } from "../lib/extraction";
-import { loadImageUrl, loadPdfPageUrl, type FileInfo } from "../lib/fileInfo";
+import { useEffect, useRef, useState } from "react";
+import type { ExtractedPage, Extraction, PhotoView } from "../lib/extraction";
+import { loadPageUrl, type FileInfo } from "../lib/fileInfo";
+import { turn } from "../lib/turn";
 import { PhotoAsRead } from "./PhotoAsRead";
+import { ReadingSteps } from "./ReadingSteps";
 
 type Props = {
   extraction: Extraction;
@@ -16,8 +18,7 @@ type Props = {
  */
 export function ExtractedText({ extraction, files }: Props) {
   const { pages, direction } = extraction;
-  const loadOriginal = (page: number) =>
-    files[0].kind === "pdf" ? loadPdfPageUrl(files[0], page) : loadImageUrl(files[page]);
+  const hasPhotos = pages.some((p) => p.photo);
   const small = pages.flatMap((p, i) => (p.tooSmall ? [i + 1] : []));
 
   // The text appears under the list of files: bring it into view as soon as it is ready.
@@ -28,8 +29,13 @@ export function ExtractedText({ extraction, files }: Props) {
 
   return (
     <section ref={section} className="extracted" aria-label="Texte du contrat">
-      <p className="extracted-summary">
-        {pages.length} {pages.length > 1 ? "pages lues" : "page lue"}
+      {hasPhotos && <ReadingSteps current={5} share={null} />}
+      <p className="live-title">
+        Texte prêt
+        <span className="live-detail">
+          {pages.length} {pages.length > 1 ? "pages lues" : "page lue"}
+          {hasPhotos && " · passez la souris sur une ligne pour la retrouver sur l'image"}
+        </span>
       </p>
       {pages.some((p) => p.photo && p.text) && (
         <p className="extracted-ocr">
@@ -48,16 +54,70 @@ export function ExtractedText({ extraction, files }: Props) {
       {pages.map((page, index) => (
         <article key={index} className={page.photo ? "extracted-page has-photo" : "extracted-page"}>
           {pages.length > 1 && <h3 className="extracted-page-title">Page {index + 1}</h3>}
-          {page.photo && <PhotoAsRead page={index} photo={page.photo} loadOriginal={() => loadOriginal(index)} />}
-          <PageText page={page} direction={direction} />
+          {page.photo ? (
+            <PhotoAndLines page={index} photo={page.photo} files={files} />
+          ) : (
+            <StoredText page={page} direction={direction} />
+          )}
         </article>
       ))}
     </section>
   );
 }
 
-function PageText({ page, direction }: { page: ExtractedPage; direction: Extraction["direction"] }) {
-  if (!page.text) return <p className="extracted-ocr">Aucun texte trouvé sur cette page.</p>;
+type PhotoAndLinesProps = {
+  page: number;
+  photo: PhotoView;
+  files: FileInfo[];
+};
+
+/**
+ * The picture and its lines of text: pointing at one shows the other. They open one after the other,
+ * because a short page is read too fast for its lines to be seen on the live screen.
+ */
+function PhotoAndLines({ page, photo, files }: PhotoAndLinesProps) {
+  const [pointed, setPointed] = useState<number | null>(null);
+  return (
+    <>
+      <PhotoAsRead
+        page={page}
+        photo={photo}
+        loadOriginal={() => loadPageUrl(files, page)}
+        pointed={pointed}
+        onPoint={setPointed}
+      />
+      {photo.lines.every((line) => line.trust === "unread") && NO_TEXT}
+      <ul className="read-lines" dir={mostlyArabic(photo) ? "rtl" : "ltr"}>
+        {photo.lines.map((line, i) =>
+          line.trust === "unread" ? null : (
+            <li
+              key={i}
+              className={`is-${line.trust}${i === pointed ? " is-pointed" : ""}`}
+              style={{ animationDelay: `${turn(i, photo.lines.length)}ms` }}
+              onMouseEnter={() => setPointed(i)}
+              onMouseLeave={() => setPointed(null)}
+            >
+              <span dir="auto">{line.text}</span>
+              {line.trust === "check" && <span className="visually-hidden"> (à vérifier)</span>}
+            </li>
+          ),
+        )}
+      </ul>
+    </>
+  );
+}
+
+/** A page can be in the other language than the rest of the contract. */
+function mostlyArabic(photo: PhotoView): boolean {
+  const text = photo.lines.map((l) => l.text).join("");
+  const count = (letters: RegExp) => text.match(letters)?.length ?? 0;
+  return count(/\p{Script=Arabic}/gu) > count(/\p{Script=Latin}/gu);
+}
+
+const NO_TEXT = <p className="extracted-ocr">Aucun texte trouvé sur cette page.</p>;
+
+function StoredText({ page, direction }: { page: ExtractedPage; direction: Extraction["direction"] }) {
+  if (!page.text) return NO_TEXT;
   return (
     <div className="extracted-text" dir={direction} lang={direction === "rtl" ? "ar" : "fr"}>
       {page.text.split("\n").map((paragraph, i) =>
