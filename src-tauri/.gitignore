@@ -11,3 +11,6 @@
 
 # OCR models, downloaded by `npm run fetch:ocr`
 /ocr/
+
+# Personal data model, downloaded by `npm run fetch:pii`
+/pii/

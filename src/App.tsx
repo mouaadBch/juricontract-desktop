@@ -6,14 +6,18 @@ import { FileDrop } from "./components/FileDrop";
 import { LiveReading } from "./components/LiveReading";
 import { SelectedFiles } from "./components/SelectedFiles";
 import { ThemeButton } from "./components/ThemeButton";
-import { extractText, follow, forgetPhotos, type Extraction, type LivePage } from "./lib/extraction";
+import { extractText, follow, forgetContract, type Extraction, type LivePage } from "./lib/extraction";
 import { errorMessage, selectFiles, type FileInfo, type SelectionError } from "./lib/fileInfo";
+import { maskText } from "./lib/masking";
 
 function App() {
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [error, setError] = useState<SelectionError | null>(null);
   const [checking, setChecking] = useState(false);
   const [extraction, setExtraction] = useState<Extraction | null>(null);
+  /** The pages with placeholders, or null until they are ready. */
+  const [masked, setMasked] = useState<string[] | null>(null);
+  /** From the click on "Lire le texte" until the text is masked. */
   const [reading, setReading] = useState(false);
   /** Null until the first message, and for stored text (DOCX, digital PDF), which sends none. */
   const [live, setLive] = useState<LivePage | null>(null);
@@ -22,7 +26,8 @@ function App() {
   function changeFiles(next: FileInfo[]) {
     setFiles(next);
     setExtraction(null);
-    forgetPhotos();
+    setMasked(null);
+    forgetContract();
   }
 
   async function addPaths(paths: string[]) {
@@ -43,7 +48,9 @@ function App() {
     setLive(null);
     setReading(true);
     try {
-      setExtraction(await extractText(files, (progress) => setLive((now) => follow(now, progress))));
+      const read = await extractText(files, (progress) => setLive((now) => follow(now, progress)));
+      setExtraction(read);
+      setMasked(await maskText(read));
     } catch (refused) {
       setError(refused as SelectionError);
     } finally {
@@ -89,11 +96,11 @@ function App() {
                 Lire le texte
               </button>
             )}
-            {reading && <LiveReading files={files} live={live} />}
+            {reading && !extraction && <LiveReading files={files} live={live} />}
           </>
         )}
 
-        {extraction && <ExtractedText extraction={extraction} files={files} />}
+        {extraction && <ExtractedText extraction={extraction} masked={masked} masking={reading} files={files} />}
       </main>
     </>
   );

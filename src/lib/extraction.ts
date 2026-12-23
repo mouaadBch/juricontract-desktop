@@ -2,10 +2,10 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { callRust, loadPicture, type FileInfo } from "./fileInfo";
 
 /** Top left, top right, bottom right, bottom left, in pixels of the picture. */
-export type Corners = [number, number][];
+type Corners = [number, number][];
 
 /** Mirrors `Extraction` in src-tauri/src/extract.rs, and `PhotoView` in ocr.rs. */
-export type ExtractedPage = {
+type ExtractedPage = {
   text: string;
   /** The picture is too small to be read reliably. */
   tooSmall: boolean;
@@ -23,7 +23,7 @@ export type PhotoView = {
   lines: ReadLine[];
 };
 
-export type ReadLine = {
+type ReadLine = {
   corners: Corners;
   /** "check": at least one doubtful word. "unread": something is there, but no word could be read. */
   trust: "good" | "check" | "unread";
@@ -36,8 +36,11 @@ export type Extraction = {
   direction: "rtl" | "ltr";
 };
 
-/** Sent by Rust while photos and scanned pages are read; `page` counts from 0. Stored text is too quick to need it. */
-export type Progress = { page: number; pages: number } & (
+/**
+ * Sent by Rust while photos and scanned pages are read; `page` counts from 0. Stored text is too quick
+ * to need it.
+ */
+type Progress = { page: number; pages: number } & (
   | { step: "prepare" }
   /** The clean picture is ready: `loadPhotoAsRead` gives it. */
   | ({ step: "find" } & LivePicture)
@@ -88,7 +91,7 @@ export const extractText = (files: FileInfo[], onProgress: (progress: Progress) 
 /** The picture the OCR read for a page, counted from 0. */
 export const loadPhotoAsRead = (page: number) => loadPicture("photo_as_read", { page }, "image/jpeg");
 
-/** Drops the pictures of the last contract from Rust's memory. */
-export function forgetPhotos(): void {
-  invoke("forget_photos").catch(() => {});
+/** Drops the last contract from Rust's memory: its pictures and its real values. */
+export function forgetContract(): void {
+  invoke("forget_contract").catch(() => {});
 }

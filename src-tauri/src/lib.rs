@@ -1,6 +1,9 @@
+mod addresses;
+mod anonymize;
 mod docx;
 mod extract;
 mod file_info;
+mod moroccan_rules;
 mod ocr;
 mod ocr_layout;
 mod ocr_merge;
@@ -8,6 +11,7 @@ mod pdf;
 mod pdf_layout;
 mod photo_prep;
 mod preview;
+mod visible_words;
 
 use file_info::{FileInfo, SelectionError};
 use std::path::PathBuf;
@@ -38,6 +42,16 @@ fn select_files(
     file_info::select(&to_paths(current), &to_paths(picked))
 }
 
+/// Drops from memory what is left of the last contract: its pictures and its real values.
+#[tauri::command]
+fn forget_contract(
+    photos: tauri::State<'_, extract::ReadPhotos>,
+    table: tauri::State<'_, anonymize::PlaceholderTable>,
+) {
+    photos.clear();
+    table.clear();
+}
+
 pub fn run() {
     tauri::Builder::default()
         // Opens a file in the computer's default app (used from Rust only, see preview).
@@ -45,11 +59,13 @@ pub fn run() {
         // The OS "open file" window.
         .plugin(tauri_plugin_dialog::init())
         .manage(extract::ReadPhotos::default())
+        .manage(anonymize::PlaceholderTable::default())
         .invoke_handler(tauri::generate_handler![
             select_files,
+            forget_contract,
             extract::extract_text,
             extract::photo_as_read,
-            extract::forget_photos,
+            anonymize::mask_text,
             preview::read_image,
             preview::pdf_page_count,
             preview::render_pdf_page,

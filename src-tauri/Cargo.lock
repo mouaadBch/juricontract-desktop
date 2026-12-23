@@ -2420,9 +2420,11 @@ name = "juricontrat-desktop"
 version = "0.1.0"
 dependencies = [
  "image",
+ "newmean-pii",
  "oar-ocr",
  "pdfium-render",
  "quick-xml 0.43.0",
+ "regex",
  "serde",
  "tauri",
  "tauri-build",
@@ -2849,6 +2851,15 @@ name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
+
+[[package]]
+name = "newmean-pii"
+version = "1.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fba28edb695b48defe12cbd0f9072e5a2d19dc65a40f864fa5368ffcd0ca6c86"
+dependencies = [
+ "cc",
+]
 
 [[package]]
 name = "nix"

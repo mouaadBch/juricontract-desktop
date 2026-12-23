@@ -9,7 +9,8 @@
     "tauri": "tauri",
     "check-all": "tsc --noEmit && cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings",
     "fetch:pdfium": "node scripts/fetch-pdfium.mjs",
-    "fetch:ocr": "node scripts/fetch-ocr.mjs"
+    "fetch:ocr": "node scripts/fetch-ocr.mjs",
+    "fetch:pii": "node scripts/fetch-pii.mjs"
   },
   "dependencies": {
     "@fontsource-variable/cairo": "^5.3.1",

@@ -60,6 +60,8 @@ pub enum FileError {
     PdfEngineMissing,
     /// The OCR models are not installed next to the app (see `npm run fetch:ocr`).
     OcrEngineMissing,
+    /// The personal data model is not installed (see `npm run fetch:pii`), or it failed on the text.
+    MaskingFailed,
 }
 
 /// What React receives on refusal: `{ code: "tooLarge", fileName: "scan.png" }`.

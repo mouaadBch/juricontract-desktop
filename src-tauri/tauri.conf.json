@@ -36,7 +36,9 @@
     ],
     "resources": [
       "pdfium/*",
-      "ocr/*"
+      "ocr/*",
+      "pii/*",
+      "pii/onnx/*"
     ]
   }
 }

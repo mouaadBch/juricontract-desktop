@@ -12,6 +12,24 @@
   font-size: 0.875rem;
 }
 
+.message-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.7rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--destructive) 35%, transparent);
+  border-radius: var(--radius);
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 7%, var(--card));
+}
+
+.message-error .icon {
+  margin-top: 0.2rem;
+}
+
+/* ---- The window: header and first screen. ---- */
+
 .app {
   max-width: 48rem;
   margin: 0 auto;
@@ -93,6 +111,8 @@
   color: var(--muted-foreground);
 }
 
+/* ---- The files: drop zone and list. ---- */
+
 .drop-zone {
   display: flex;
   flex-direction: column;
@@ -162,190 +182,62 @@
   margin: 0;
 }
 
-.extracted {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.extracted-page {
-  padding: 1.25rem 1.5rem;
-  line-height: 1.8;
-}
-
-.extracted-text p {
-  margin: 0 0 0.75rem;
-  overflow-wrap: anywhere;
-  /* "start" follows each paragraph's own direction: right for Arabic, left for French. */
-  text-align: start;
-}
-
-.extracted-page.has-photo {
-  display: grid;
-  gap: 1rem 1.5rem;
-}
-
-.has-photo .extracted-page-title {
-  grid-column: 1 / -1;
-  margin: 0;
-}
-
-@media (min-width: 900px) {
-  .extracted-page.has-photo {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-  }
-
-  .has-photo .photo {
-    position: sticky;
-    top: calc(var(--header-height) + 1rem);
-  }
-}
-
-.photo {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
-.photo-page {
-  position: relative;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--muted);
-}
-
-/* The page under the frames is always light: these are the light theme's colors, even in dark mode. */
-.photo-page polygon {
-  transform-box: fill-box;
-  transform-origin: right;
-  animation: open-frame 0.35s ease-out backwards;
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-}
-
-.line-good {
-  fill: hsl(142 70% 30% / 0.08);
-  stroke: hsl(142 70% 30%);
-}
-
-.line-check {
-  fill: hsl(35 95% 50% / 0.16);
-  stroke: hsl(28 95% 38%);
-  stroke-dasharray: 6 3;
-}
-
-.line-unread {
-  fill: hsl(350 75% 38% / 0.12);
-  stroke: hsl(350 75% 38%);
-  stroke-dasharray: 5 4;
-}
-
-.photo-caption {
-  line-height: 1.5;
-}
-
-.photo-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  margin: 0.25rem 0;
-  color: var(--foreground);
-}
-
-.legend::before {
-  content: "";
-  display: inline-block;
-  width: 0.7rem;
-  height: 0.7rem;
-  margin-inline-end: 0.4rem;
-  border: 2px solid;
-  border-radius: 3px;
-  vertical-align: -1px;
-}
-
-.legend-good::before {
-  border-color: var(--success);
-}
-
-.legend-check::before {
-  border-color: var(--warning-strong);
-  border-style: dashed;
-}
-
-.legend-unread::before {
-  border-color: var(--destructive);
-  border-style: dashed;
-}
-
-/* The clean picture lies on top of the one the user gave. */
-.photo-page img,
-.photo-page svg,
-.live-page img,
-.live-page svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.photo-page polygon.is-pointed {
-  fill: hsl(42 87% 58% / 0.35);
-}
-
-.photo-compare {
+.file-card {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.875rem;
+  padding: 0.75rem 1rem;
 }
 
-.photo-compare input {
-  flex: 1;
-  min-width: 0;
-  height: 2rem;
-  accent-color: var(--primary);
+.file-page {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-control);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--accent-foreground);
+  background: var(--accent);
 }
 
-.read-lines {
+.file-size {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.file-list-hint {
+  margin: 0 0 0.5rem;
+}
+
+.file-list ol {
   list-style: none;
   margin: 0;
   padding: 0;
-  min-width: 0;
-}
-
-.read-lines li {
-  animation: arrive 0.3s ease-out backwards;
   display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
-  padding: 0.1rem 0.5rem;
-  border-radius: 6px;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 
-.read-lines li > span:first-child {
+.file-text {
+  flex: 1;
   min-width: 0;
+}
+
+.file-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.file-name {
+  margin: 0;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.read-lines li::before {
-  content: "";
-  flex: none;
-  box-sizing: border-box;
-  width: 0.7rem;
-  height: 0.7rem;
-  border: 2px solid var(--success);
-  border-radius: 3px;
-}
-
-.read-lines li.is-check::before {
-  border: 2px dashed var(--warning-strong);
-}
-
-.read-lines li.is-pointed {
-  background: var(--accent);
+.file-meta {
+  margin: 0.25rem 0 0;
 }
 
 /* The journey of a picture: one bar per step. */
@@ -530,6 +422,12 @@
   animation: arrive 0.3s ease-out;
 }
 
+.live-private {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
 /* Every page of a long contract. */
 .pages {
   display: flex;
@@ -604,64 +502,45 @@
   background: hsl(44 90% 61%);
 }
 
-@keyframes breathe {
-  from {
-    opacity: 0.35;
-  }
+/* ---- The result: the text of the contract. ---- */
+
+.extracted {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
 }
 
-@keyframes pass {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(334%);
-  }
+.extracted-page {
+  padding: 1.25rem 1.5rem;
+  line-height: 1.8;
 }
 
-@keyframes uncover {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
+.extracted-text p {
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+  /* "start" follows each paragraph's own direction: right for Arabic, left for French. */
+  text-align: start;
 }
 
-@keyframes follow-edge {
-  from {
-    left: 0;
-  }
+.extracted-page.has-photo {
+  display: grid;
+  gap: 1rem 1.5rem;
 }
 
-@keyframes open-frame {
-  from {
-    opacity: 0;
-    transform: scaleX(0);
-  }
+.has-photo .extracted-page-title {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
-@keyframes light-up {
-  from {
-    fill: hsl(42 87% 58% / 0.65);
-  }
-}
-
-@keyframes arrive {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .live *,
-  .steps *,
-  .photo-page polygon,
-  .read-lines li {
-    animation: none;
-    transition: none;
+@media (min-width: 900px) {
+  .extracted-page.has-photo {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
   }
 
-  .live-light {
-    display: none;
+  .has-photo .photo {
+    position: sticky;
+    top: calc(var(--header-height) + 1rem);
   }
 }
 
@@ -669,83 +548,250 @@
   margin: 0 0 0.75rem;
 }
 
-.extracted-ocr {
-  color: var(--muted-foreground);
-  font-style: italic;
-}
-
-.message-error {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
+.extracted-note {
   margin: 0;
-  padding: 0.7rem 1rem;
-  border: 1px solid color-mix(in srgb, var(--destructive) 35%, transparent);
+  color: var(--muted-foreground);
+}
+
+.extracted-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+/* Two choices side by side, one of them on. */
+.switch {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  color: var(--destructive);
-  background: color-mix(in srgb, var(--destructive) 7%, var(--card));
+  background: var(--card);
 }
 
-.message-error .icon {
-  margin-top: 0.2rem;
-}
-
-.live-private {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-
-.file-card {
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-  padding: 0.75rem 1rem;
-}
-
-.file-page {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: var(--radius-control);
-  font-family: var(--font-mono);
+.switch button {
+  min-height: 2rem;
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: calc(var(--radius) - 0.3rem);
+  font-size: 0.875rem;
   font-weight: 600;
+  color: var(--muted-foreground);
+  background: transparent;
+  transition:
+    background-color var(--motion-fast),
+    color var(--motion-fast);
+}
+
+.switch button:hover {
+  color: var(--foreground);
+}
+
+.switch button[aria-pressed="true"] {
   color: var(--accent-foreground);
   background: var(--accent);
 }
 
-.file-size {
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
+.hidden-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
 }
 
-.file-list-hint {
-  margin: 0 0 0.5rem;
+.hidden-summary p {
+  margin: 0;
 }
 
-.preview-arrow {
-  height: 4rem;
-}
-
-.file-list ol {
-  list-style: none;
+.hidden-summary ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
   margin: 0;
   padding: 0;
+  list-style: none;
+}
+
+.hidden-summary li {
+  padding: 0.05rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.875rem;
+  background: var(--card);
+}
+
+.hidden-summary .extracted-note {
+  flex-basis: 100%;
+}
+
+/* A placeholder, in the place of the value it hides. */
+.hidden-value {
+  animation: arrive 0.3s ease-out backwards;
+  display: inline-block;
+  padding: 0 0.4rem;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.8125em;
+  font-weight: 600;
+  line-height: 1.6;
+  color: var(--accent-foreground);
+  background: var(--accent);
+}
+
+/* ---- The picture that was read, and its lines. ---- */
+
+.photo {
+  margin: 0;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-}
-
-.file-text {
-  flex: 1;
   min-width: 0;
 }
 
-.file-actions {
+.photo-page {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--muted);
+}
+
+/* The page under the frames is always light: these are the light theme's colors, even in dark mode. */
+.photo-page polygon {
+  transform-box: fill-box;
+  transform-origin: right;
+  animation: open-frame 0.35s ease-out backwards;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.line-good {
+  fill: hsl(142 70% 30% / 0.08);
+  stroke: hsl(142 70% 30%);
+}
+
+.line-check {
+  fill: hsl(35 95% 50% / 0.16);
+  stroke: hsl(28 95% 38%);
+  stroke-dasharray: 6 3;
+}
+
+.line-unread {
+  fill: hsl(350 75% 38% / 0.12);
+  stroke: hsl(350 75% 38%);
+  stroke-dasharray: 5 4;
+}
+
+.photo-caption {
+  line-height: 1.5;
+}
+
+.photo-legend {
   display: flex;
-  gap: 0.25rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.25rem 0;
+  color: var(--foreground);
+}
+
+.legend::before {
+  content: "";
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-inline-end: 0.4rem;
+  border: 2px solid;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+
+.legend-good::before {
+  border-color: var(--success);
+}
+
+.legend-check::before {
+  border-color: var(--warning-strong);
+  border-style: dashed;
+}
+
+.legend-unread::before {
+  border-color: var(--destructive);
+  border-style: dashed;
+}
+
+/* The clean picture lies on top of the one the user gave. */
+.photo-page img,
+.photo-page svg,
+.live-page img,
+.live-page svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.photo-page polygon.is-pointed {
+  fill: hsl(42 87% 58% / 0.35);
+}
+
+.photo-compare {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.photo-compare input {
+  flex: 1;
+  min-width: 0;
+  height: 2rem;
+  accent-color: var(--primary);
+}
+
+.read-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.read-lines li {
+  animation: arrive 0.3s ease-out backwards;
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 6px;
+}
+
+.read-lines li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.read-lines li::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 2px solid var(--success);
+  border-radius: 3px;
+}
+
+.read-lines li.is-check::before {
+  border: 2px dashed var(--warning-strong);
+}
+
+.read-lines li.is-pointed {
+  background: var(--accent);
+}
+
+/* ---- The preview of a file. ---- */
+
+.preview-arrow {
+  height: 4rem;
 }
 
 .preview {
@@ -825,12 +871,66 @@
   height: auto;
 }
 
-.file-name {
-  margin: 0;
-  font-weight: 600;
-  overflow-wrap: anywhere;
+/* ---- Animations. ---- */
+
+@keyframes breathe {
+  from {
+    opacity: 0.35;
+  }
 }
 
-.file-meta {
-  margin: 0.25rem 0 0;
+@keyframes pass {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(334%);
+  }
+}
+
+@keyframes uncover {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+@keyframes follow-edge {
+  from {
+    left: 0;
+  }
+}
+
+@keyframes open-frame {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+@keyframes light-up {
+  from {
+    fill: hsl(42 87% 58% / 0.65);
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live *,
+  .steps *,
+  .photo-page polygon,
+  .read-lines li,
+  .hidden-value {
+    animation: none;
+    transition: none;
+  }
+
+  .live-light {
+    display: none;
+  }
 }

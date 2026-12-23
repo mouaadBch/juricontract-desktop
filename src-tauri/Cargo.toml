@@ -24,6 +24,8 @@ quick-xml = "0.43.0"
 unicode-normalization = "0.1.26"
 oar-ocr = "=0.12.0"
 tesseract-rs = "=0.6.1"
+newmean-pii = "=1.7.3"
+regex = "1"
 
 # Reading photos goes through every pixel: without this, `tauri dev` is several times slower.
 [profile.dev.package.juricontrat-desktop]

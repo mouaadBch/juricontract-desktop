@@ -22,7 +22,8 @@ type FileErrorCode =
   | "passwordProtected"
   | "pageNotFound"
   | "pdfEngineMissing"
-  | "ocrEngineMissing";
+  | "ocrEngineMissing"
+  | "maskingFailed";
 
 export type SelectionError = {
   code: FileErrorCode;
@@ -46,6 +47,7 @@ const FILE_ERROR_MESSAGES: Record<FileErrorCode, string> = {
   pageNotFound: "Page introuvable.",
   pdfEngineMissing: "Le moteur PDF est introuvable. Réinstallez l'application.",
   ocrEngineMissing: "Le moteur de lecture des photos est introuvable. Réinstallez l'application.",
+  maskingFailed: "Le masquage n'a pas fonctionné. Réinstallez l'application si cela continue.",
 };
 
 export const KIND_LABELS: Record<FileKind, string> = {

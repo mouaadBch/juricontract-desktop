@@ -45,8 +45,9 @@ pub struct Progress {
     pub step: Step,
 }
 
-/// The pictures of the contract being read, or of the last one read, one per page. They show a private contract, so they are
-/// only kept in memory, never written to disk, and dropped as soon as the selection changes.
+/// The pictures of the contract being read, or of the last one read, one per page. They show a private
+/// contract, so they are only kept in memory, never written to disk, and dropped as soon as the
+/// selection changes.
 #[derive(Default)]
 pub struct ReadPhotos(Mutex<Vec<Option<Arc<Vec<u8>>>>>);
 
@@ -137,7 +138,7 @@ pub async fn extract_text(
     paths: Vec<String>,
     on_progress: Channel<Progress>,
 ) -> Result<Extraction, SelectionError> {
-    photos.replace(Vec::new());
+    photos.clear();
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     let pdf_dirs = crate::resource_dirs(&app, "pdfium");
     let ocr_dirs = crate::resource_dirs(&app, "ocr");
@@ -171,13 +172,11 @@ pub fn photo_as_read(
     }
 }
 
-/// Drops the pictures of the last contract from memory.
-#[tauri::command]
-pub fn forget_photos(photos: tauri::State<'_, ReadPhotos>) {
-    photos.replace(Vec::new());
-}
-
 impl ReadPhotos {
+    pub fn clear(&self) {
+        self.replace(Vec::new());
+    }
+
     fn set(&self, page: usize, picture: Arc<Vec<u8>>) {
         if let Ok(mut kept) = self.0.lock() {
             if kept.len() <= page {
@@ -240,7 +239,7 @@ fn clean_text(raw: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::ocr::Cleaning;
 
@@ -259,7 +258,7 @@ mod tests {
         extract(&[path], &dirs("pdfium"), &dirs("ocr"), on_progress)
     }
 
-    fn read_fixture(name: &str) -> Extraction {
+    pub(crate) fn read_fixture(name: &str) -> Extraction {
         read(fixture(name), &|_| {}).unwrap()
     }
 
