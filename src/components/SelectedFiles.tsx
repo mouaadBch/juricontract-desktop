@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp, Eye, FileText, X } from "lucide-react";
 import { useState } from "react";
 import {
   KIND_LABELS,
@@ -19,15 +20,6 @@ type Props = {
   /** While the contract is being read: the files can be viewed, not changed. */
   disabled?: boolean;
 };
-
-function EyeIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  );
-}
 
 /** The chosen file, or the pages of a photographed contract in reading order. */
 export function SelectedFiles({ files, onChange, onError, disabled = false }: Props) {
@@ -80,14 +72,14 @@ export function SelectedFiles({ files, onChange, onError, disabled = false }: Pr
       )}
       <ol>
         {files.map((file, index) => (
-          <li key={file.path} className="file-card">
-            {pages && <span className="file-page">{index + 1}</span>}
+          <li key={file.path} className="file-card card">
+            <span className="file-page">{pages ? index + 1 : <FileText size={18} aria-hidden="true" />}</span>
             <div className="file-text">
               <p className="file-name" dir="auto">
                 {file.name}
               </p>
               <p className="file-meta">
-                {KIND_LABELS[file.kind]} · {formatBytes(file.sizeBytes)}
+                {KIND_LABELS[file.kind]} · <span className="file-size">{formatBytes(file.sizeBytes)}</span>
               </p>
             </div>
             <div className="file-actions">
@@ -98,7 +90,7 @@ export function SelectedFiles({ files, onChange, onError, disabled = false }: Pr
                 aria-label={`Voir ${file.name}`}
                 title={file.kind === "docx" ? "Ouvrir dans l'application par défaut" : "Voir"}
               >
-                <EyeIcon />
+                <Eye size={18} aria-hidden="true" />
               </button>
               {pages && (
                 <>
@@ -109,7 +101,7 @@ export function SelectedFiles({ files, onChange, onError, disabled = false }: Pr
                     disabled={disabled || index === 0}
                     aria-label={`Monter la page ${index + 1}`}
                   >
-                    ↑
+                    <ArrowUp size={18} aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -118,7 +110,7 @@ export function SelectedFiles({ files, onChange, onError, disabled = false }: Pr
                     disabled={disabled || index === files.length - 1}
                     aria-label={`Descendre la page ${index + 1}`}
                   >
-                    ↓
+                    <ArrowDown size={18} aria-hidden="true" />
                   </button>
                 </>
               )}
@@ -129,7 +121,7 @@ export function SelectedFiles({ files, onChange, onError, disabled = false }: Pr
                 disabled={disabled}
                 aria-label={`Retirer ${file.name}`}
               >
-                ✕
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
           </li>

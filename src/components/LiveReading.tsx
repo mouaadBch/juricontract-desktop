@@ -1,3 +1,4 @@
+import { Check, ShieldCheck } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { loadPhotoAsRead, type LivePage } from "../lib/extraction";
 import { loadPageUrl, type FileInfo } from "../lib/fileInfo";
@@ -20,7 +21,12 @@ const NEXT_PAGES = 0.4;
 /** Width of a page in the strip of pages, in pixels, drawn at twice its size for sharp screens. */
 const THUMB_WIDTH = 88;
 
-const PRIVATE_NOTE = <p className="live-private">Tout se passe sur cet ordinateur, sans internet.</p>;
+const PRIVATE_NOTE = (
+  <p className="live-private">
+    <ShieldCheck className="icon" size={16} aria-hidden="true" />
+    Tout se passe sur cet ordinateur, sans internet.
+  </p>
+);
 
 /**
  * Shows the user what happens to their picture while it is read. Each stage starts when Rust has
@@ -39,7 +45,7 @@ export function LiveReading({ files, live }: Props) {
 
   if (!live) {
     return (
-      <section className="live is-simple" role="status">
+      <section className="live is-simple card" role="status">
         <p className="live-title">Lecture du document…</p>
         <progress className="live-bar" aria-label="Lecture du document" />
         {PRIVATE_NOTE}
@@ -49,7 +55,7 @@ export function LiveReading({ files, live }: Props) {
 
   const { page, pages } = live;
   return (
-    <section ref={section} className="live" aria-label="Lecture en cours">
+    <section ref={section} className={pages > 1 ? "live has-pages" : "live"} aria-label="Lecture en cours">
       {pages > 1 && <PageStrip page={page} pages={pages} thumbs={thumbs} />}
       <PageShow
         key={page}
@@ -154,7 +160,7 @@ function LiveText({ lines }: { lines: LivePage["lines"] }) {
   }, [lines]);
   return (
     <div className="live-text">
-      <div ref={box}>
+      <div ref={box} className="card">
         {lines?.map((line, i) =>
           line.text ? (
             <p key={i} dir="auto">
@@ -187,7 +193,7 @@ function PageStrip({ page, pages, thumbs }: { page: number; pages: number; thumb
             aria-label={`Page ${i + 1}${i < page ? ", lue" : i === page ? ", en cours" : ""}`}
           >
             {thumbs[i] && <img src={thumbs[i]} alt="" />}
-            <span>{i < page ? "✓" : i + 1}</span>
+            <span>{i < page ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : i + 1}</span>
           </li>
         ))}
       </ol>

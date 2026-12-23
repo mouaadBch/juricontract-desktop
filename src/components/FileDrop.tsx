@@ -1,3 +1,4 @@
+import { Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -7,13 +8,15 @@ type Props = {
   /** Called with every path the user picked or dropped. */
   onPaths: (paths: string[]) => void;
   disabled?: boolean;
+  /** A single row, once files are chosen. */
+  compact?: boolean;
 };
 
 /**
  * Drop zone + "choose a file" button.
  * Drag-and-drop goes through Tauri, not the browser: only Tauri gives the file's real path on disk.
  */
-export function FileDrop({ onPaths, disabled }: Props) {
+export function FileDrop({ onPaths, disabled, compact = false }: Props) {
   const [dragging, setDragging] = useState(false);
   // The listener is registered once; it reads the latest props through this ref.
   const latest = useRef({ onPaths, disabled });
@@ -44,12 +47,15 @@ export function FileDrop({ onPaths, disabled }: Props) {
   }
 
   return (
-    <div className={`drop-zone${dragging ? " is-dragging" : ""}`}>
-      <p className="drop-title">Déposez votre contrat ici</p>
-      <p className="drop-hint">
-        Un PDF ou un DOCX, ou des photos (une par page) — traité sur cet ordinateur, rien n'est envoyé.
-      </p>
-      <button type="button" className="button-primary" onClick={chooseFile} disabled={disabled}>
+    <div className={`drop-zone${dragging ? " is-dragging" : ""}${compact ? " is-compact" : ""}`}>
+      <span className="drop-icon" aria-hidden="true">
+        <Upload size={compact ? 18 : 24} />
+      </span>
+      <div className="drop-words">
+        <p className="drop-title">{compact ? "Déposez un autre fichier" : "Déposez votre contrat ici"}</p>
+        <p className="drop-hint">Un PDF ou un DOCX, ou des photos (une par page).</p>
+      </div>
+      <button type="button" className={compact ? "button-secondary" : "button-primary"} onClick={chooseFile} disabled={disabled}>
         Choisir des fichiers
       </button>
     </div>

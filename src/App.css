@@ -1,40 +1,3 @@
-/* Brand colors match the web app (contralyse-frontend/src/index.css). */
-:root {
-  --background: hsl(0 0% 100%);
-  --foreground: hsl(0 0% 9%);
-  --muted: hsl(0 0% 40%);
-  --border: hsl(0 0% 85%);
-  --surface: hsl(0 0% 97%);
-  --primary: hsl(38 85% 42%);
-  --primary-foreground: hsl(0 0% 9%);
-  --danger: hsl(0 72% 45%);
-  --good: hsl(150 60% 32%);
-  --check: hsl(28 95% 38%);
-
-  font-family: Cairo, system-ui, "Segoe UI", Roboto, sans-serif;
-  color: var(--foreground);
-  background-color: var(--background);
-  -webkit-font-smoothing: antialiased;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: hsl(0 0% 10%);
-    --foreground: hsl(0 0% 96%);
-    --muted: hsl(0 0% 65%);
-    --border: hsl(0 0% 25%);
-    --surface: hsl(0 0% 14%);
-    --primary: hsl(44 90% 61%);
-    --danger: hsl(0 80% 65%);
-    --good: hsl(150 50% 55%);
-    --check: hsl(35 95% 58%);
-  }
-}
-
-body {
-  margin: 0;
-}
-
 /* Small, secondary text. */
 .drop-hint,
 .live-detail,
@@ -45,14 +8,14 @@ body {
 .file-list-hint,
 .preview-counter,
 .file-meta {
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 0.875rem;
 }
 
 .app {
-  max-width: 720px;
+  max-width: 48rem;
   margin: 0 auto;
-  padding: 2.5rem 1.5rem;
+  padding: 2rem 1.5rem 3rem;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
@@ -63,21 +26,71 @@ body {
   max-width: 1400px;
 }
 
+/* The bar at the top, as in the web app. */
 .app-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.6rem;
+  height: var(--header-height);
+  box-sizing: border-box;
+  padding: 0 1.5rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
 }
 
+/* The white tile keeps the gold pen readable in dark mode. */
 .app-logo {
-  width: 48px;
-  height: 48px;
+  width: 2.25rem;
+  height: 2.25rem;
+  box-sizing: border-box;
+  padding: 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: hsl(0 0% 100%);
 }
 
-.app-header h1 {
-  margin: 0;
-  font-size: 1.75rem;
-  color: var(--primary);
+.app-name {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.offline {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--accent-foreground);
+  background: var(--accent);
+}
+
+.intro {
+  padding: 1.5rem 0 0.5rem;
+  text-align: center;
+}
+
+.intro h1 {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display);
+  font-size: 2.5rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+
+.intro p {
+  margin: 0 auto;
+  max-width: 34rem;
+  color: var(--muted-foreground);
 }
 
 .drop-zone {
@@ -85,17 +98,30 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 0.5rem;
-  padding: 3rem 1.5rem;
+  padding: 2.75rem 1.5rem;
   text-align: center;
   border: 2px dashed var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  transition: border-color 0.15s, background-color 0.15s;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  transition:
+    border-color var(--motion-fast),
+    background-color var(--motion-fast);
 }
 
 .drop-zone.is-dragging {
   border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  background: var(--accent);
+}
+
+.drop-icon {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  margin-bottom: 0.25rem;
+  border-radius: var(--radius-card);
+  color: var(--accent-foreground);
+  background: var(--accent);
 }
 
 .drop-title {
@@ -108,28 +134,35 @@ body {
   margin: 0 0 0.75rem;
 }
 
-.button-primary {
-  padding: 0.6rem 1.25rem;
-  border: none;
-  border-radius: 8px;
-  font: inherit;
-  font-weight: 600;
-  color: var(--primary-foreground);
-  background: var(--primary);
-  cursor: pointer;
+/* Once files are chosen, the drop zone steps back and leaves the room to them. */
+.drop-zone.is-compact {
+  flex-direction: row;
+  gap: 0.875rem;
+  padding: 0.75rem 1rem;
+  text-align: start;
 }
 
-.button-primary:disabled {
-  opacity: 0.6;
-  cursor: default;
+.is-compact .drop-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 0;
+  border-radius: var(--radius-control);
 }
 
-.button-wide {
-  align-self: stretch;
+.is-compact .drop-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.is-compact .drop-title {
+  font-size: 1rem;
+}
+
+.is-compact .drop-hint {
+  margin: 0;
 }
 
 .extracted {
-  scroll-margin-top: 1rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -137,8 +170,6 @@ body {
 
 .extracted-page {
   padding: 1.25rem 1.5rem;
-  border: 1px solid var(--border);
-  border-radius: 12px;
   line-height: 1.8;
 }
 
@@ -167,7 +198,7 @@ body {
 
   .has-photo .photo {
     position: sticky;
-    top: 1rem;
+    top: calc(var(--header-height) + 1rem);
   }
 }
 
@@ -184,10 +215,10 @@ body {
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
-  background: var(--surface);
+  background: var(--muted);
 }
 
-/* The page under the frames is always light, so these colors don't follow dark mode. */
+/* The page under the frames is always light: these are the light theme's colors, even in dark mode. */
 .photo-page polygon {
   transform-box: fill-box;
   transform-origin: right;
@@ -197,8 +228,8 @@ body {
 }
 
 .line-good {
-  fill: hsl(150 60% 35% / 0.08);
-  stroke: hsl(150 60% 32%);
+  fill: hsl(142 70% 30% / 0.08);
+  stroke: hsl(142 70% 30%);
 }
 
 .line-check {
@@ -208,8 +239,8 @@ body {
 }
 
 .line-unread {
-  fill: hsl(0 75% 50% / 0.12);
-  stroke: hsl(0 72% 45%);
+  fill: hsl(350 75% 38% / 0.12);
+  stroke: hsl(350 75% 38%);
   stroke-dasharray: 5 4;
 }
 
@@ -237,16 +268,16 @@ body {
 }
 
 .legend-good::before {
-  border-color: var(--good);
+  border-color: var(--success);
 }
 
 .legend-check::before {
-  border-color: var(--check);
+  border-color: var(--warning-strong);
   border-style: dashed;
 }
 
 .legend-unread::before {
-  border-color: var(--danger);
+  border-color: var(--destructive);
   border-style: dashed;
 }
 
@@ -262,7 +293,7 @@ body {
 }
 
 .photo-page polygon.is-pointed {
-  fill: hsl(210 90% 50% / 0.25);
+  fill: hsl(42 87% 58% / 0.35);
 }
 
 .photo-compare {
@@ -305,24 +336,16 @@ body {
   box-sizing: border-box;
   width: 0.7rem;
   height: 0.7rem;
-  border: 2px solid var(--good);
+  border: 2px solid var(--success);
   border-radius: 3px;
 }
 
 .read-lines li.is-check::before {
-  border: 2px dashed var(--check);
+  border: 2px dashed var(--warning-strong);
 }
 
 .read-lines li.is-pointed {
-  background: hsl(210 90% 50% / 0.16);
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+  background: var(--accent);
 }
 
 /* The journey of a picture: one bar per step. */
@@ -337,7 +360,7 @@ body {
 
 .step {
   font-size: 0.9375rem;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .step.is-done,
@@ -376,7 +399,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  scroll-margin-top: 1rem;
 }
 
 .live p {
@@ -385,8 +407,6 @@ body {
 
 .live.is-simple {
   padding: 1.25rem 1.5rem;
-  border: 1px solid var(--border);
-  border-radius: 12px;
 }
 
 .live-bar {
@@ -401,12 +421,14 @@ body {
   align-items: baseline;
   gap: 0 0.9rem;
   margin: 0;
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.3;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 .live-detail {
+  font-family: "Cairo Variable", system-ui, sans-serif;
   font-weight: 400;
   font-size: 1rem;
   overflow-wrap: anywhere;
@@ -416,23 +438,27 @@ body {
 .live-work {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 0fr);
-  transition: grid-template-columns 0.6s ease;
+  transition: grid-template-columns var(--motion-slow) var(--ease-codex);
 }
 
 .live-work.is-open {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
-/* The whole page fits in the window, under the steps. */
+/* The whole page fits in the window, under the header, the steps and the pages of a long contract. */
+.live.has-pages {
+  --above: 21.5rem;
+}
+
 .live-page {
   position: relative;
   justify-self: center;
-  width: min(100%, max(18rem, (100vh - 17rem) * var(--ratio)));
+  width: min(100%, max(18rem, (100vh - var(--above, 16.5rem)) * var(--ratio)));
   aspect-ratio: var(--ratio);
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
-  background: var(--surface);
+  background: var(--muted);
 }
 
 /* A light passes over the picture while it is being cleaned. */
@@ -491,13 +517,15 @@ body {
 .live-text > div {
   position: absolute;
   inset: 0 0 0 1.5rem;
+  box-sizing: border-box;
+  padding: 0.75rem 1.25rem;
   overflow-y: auto;
 }
 
 .live-text p {
   padding: 0.1rem 0;
   line-height: 1.6;
-  color: var(--muted);
+  color: var(--muted-foreground);
   overflow-wrap: anywhere;
   animation: arrive 0.3s ease-out;
 }
@@ -511,7 +539,7 @@ body {
 
 .pages-count {
   flex: none;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .pages ol {
@@ -534,9 +562,10 @@ body {
   border-radius: 4px;
   overflow: hidden;
   outline: 1px solid var(--border);
-  font-size: 0.875rem;
-  color: var(--muted);
-  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+  background: var(--muted);
 }
 
 .pages li.is-current {
@@ -563,7 +592,7 @@ body {
   border-radius: 999px;
   font-weight: 700;
   color: hsl(0 0% 100%);
-  background: hsl(150 60% 28%);
+  background: hsl(142 70% 30%);
 }
 
 /* The thumbnail is already there while its page is read: its number stays readable on it. */
@@ -641,13 +670,63 @@ body {
 }
 
 .extracted-ocr {
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-style: italic;
 }
 
 .message-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
   margin: 0;
-  color: var(--danger);
+  padding: 0.7rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--destructive) 35%, transparent);
+  border-radius: var(--radius);
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 7%, var(--card));
+}
+
+.message-error .icon {
+  margin-top: 0.2rem;
+}
+
+.live-private {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.file-card {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.75rem 1rem;
+}
+
+.file-page {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-control);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--accent-foreground);
+  background: var(--accent);
+}
+
+.file-size {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.file-list-hint {
+  margin: 0 0 0.5rem;
+}
+
+.preview-arrow {
+  height: 4rem;
 }
 
 .file-list ol {
@@ -657,31 +736,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-}
-
-.file-list-hint {
-  margin: 0 0 0.5rem;
-}
-
-.file-card {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-}
-
-.file-page {
-  flex-shrink: 0;
-  width: 2rem;
-  height: 2rem;
-  display: grid;
-  place-items: center;
-  border-radius: 999px;
-  font-weight: 600;
-  color: var(--primary-foreground);
-  background: var(--primary);
 }
 
 .file-text {
@@ -694,31 +748,13 @@ body {
   gap: 0.25rem;
 }
 
-.button-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font: inherit;
-  color: var(--foreground);
-  background: transparent;
-  cursor: pointer;
-}
-
-.button-icon:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
 .preview {
   width: min(92vw, 1100px);
   height: 92vh;
   max-height: 92vh;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   color: var(--foreground);
   background: var(--background);
 }
@@ -746,48 +782,20 @@ body {
   justify-content: center;
   align-items: flex-start;
   border-radius: 8px;
-  background: var(--surface);
-}
-
-.preview-arrow {
-  flex-shrink: 0;
-  width: 2.5rem;
-  height: 4rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 1.75rem;
-  line-height: 1;
-  color: var(--foreground);
-  background: transparent;
-  cursor: pointer;
-}
-
-.preview-arrow:disabled {
-  opacity: 0.3;
-  cursor: default;
+  background: var(--muted);
 }
 
 .preview-counter {
   margin: 0;
-  padding: 0 0 0.5rem;
+  padding: 0 0 0.6rem;
   text-align: center;
+  font-family: var(--font-mono);
 }
 
 .preview-loading {
   margin: auto;
   padding: 2rem;
-  color: var(--muted);
-}
-
-.button-secondary {
-  padding: 0.4rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font: inherit;
-  font-size: 0.875rem;
-  color: var(--foreground);
-  background: transparent;
-  cursor: pointer;
+  color: var(--muted-foreground);
 }
 
 .preview::backdrop {
@@ -798,7 +806,7 @@ body {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
+  padding: 0.5rem 0.5rem 0.5rem 1.25rem;
   border-bottom: 1px solid var(--border);
 }
 
@@ -825,10 +833,4 @@ body {
 
 .file-meta {
   margin: 0.25rem 0 0;
-}
-
-.button-icon:hover:not(:disabled),
-.preview-arrow:hover:not(:disabled),
-.button-secondary:hover {
-  border-color: var(--primary);
 }

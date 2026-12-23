@@ -1,0 +1,199 @@
+/*
+ * The JuriContrat look, shared with the web and mobile apps. Names and values come from
+ * contralyse-frontend/src/index.css (reasons in its DESIGN_NOTES.md): change them there first.
+ */
+:root {
+  color-scheme: light;
+
+  --background: hsl(0 0% 100%);
+  --foreground: hsl(0 0% 9%);
+  --card: hsl(0 0% 100%);
+  --primary: hsl(38 85% 42%);
+  --primary-foreground: hsl(0 0% 9%);
+  --secondary: hsl(0 0% 10%);
+  --secondary-foreground: hsl(0 0% 98%);
+  --muted: hsl(0 0% 95%);
+  --muted-foreground: hsl(0 0% 40%);
+  --accent: hsl(45 90% 95%);
+  --accent-foreground: hsl(38 85% 30%);
+  --destructive: hsl(350 75% 38%);
+  --success: hsl(142 70% 30%);
+  --border: hsl(0 0% 88%);
+  /* Only here: the web's --warning orange is too pale on white for a thin border. */
+  --warning-strong: hsl(28 95% 38%);
+
+  --radius: 0.75rem;
+  --radius-control: calc(var(--radius) - 2px);
+  --radius-card: 1rem;
+  --header-height: 4rem;
+
+  --ease-codex: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-fast: 180ms;
+  --motion-base: 320ms;
+  --motion-slow: 620ms;
+
+  /* EB Garamond has no Arabic letters: Arabic titles fall through to Cairo. */
+  --font-display: "EB Garamond Variable", "Cairo Variable", Georgia, serif;
+  --font-mono: "JetBrains Mono", "Cairo Variable", ui-monospace, monospace;
+
+  --zellij: url("./assets/zellij-light.png");
+  --zellij-opacity: 0.05;
+  --glow: 15%;
+
+  font-family: "Cairo Variable", system-ui, sans-serif;
+  color: var(--foreground);
+  background-color: var(--background);
+  -webkit-font-smoothing: antialiased;
+  /* What is scrolled into view stops under the header. */
+  scroll-padding-top: calc(var(--header-height) + 1rem);
+}
+
+/* Set by index.html, then by the button in the header (src/lib/useTheme.ts). */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --background: hsl(0 0% 10%);
+  --foreground: hsl(0 0% 96%);
+  --card: hsl(0 0% 13%);
+  --primary: hsl(44 90% 61%);
+  --secondary: hsl(0 0% 22%);
+  --secondary-foreground: hsl(0 0% 96%);
+  --muted: hsl(0 0% 17%);
+  --muted-foreground: hsl(0 0% 65%);
+  --accent: hsl(40 40% 18%);
+  --accent-foreground: hsl(46 65% 62%);
+  --destructive: hsl(350 85% 66%);
+  --success: hsl(142 69% 58%);
+  --border: hsl(0 0% 22%);
+  --warning-strong: hsl(28 95% 60%);
+
+  --zellij: url("./assets/zellij-dark.png");
+  --zellij-opacity: 0.035;
+  --glow: 5%;
+}
+
+body {
+  margin: 0;
+}
+
+/*
+ * The backdrop of the web app: gold glow, zellij pattern, gold-to-green wash. The glow stands still
+ * here, because moving it would take processor time from the reading of the contract.
+ */
+.backdrop,
+.backdrop::before {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.backdrop {
+  background:
+    radial-gradient(circle at 0 0, color-mix(in srgb, var(--primary) var(--glow), transparent), transparent 45%),
+    radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--primary) var(--glow), transparent), transparent 45%),
+    linear-gradient(
+      to bottom right,
+      color-mix(in srgb, var(--primary) 5%, transparent),
+      transparent,
+      color-mix(in srgb, var(--success) 5%, transparent)
+    );
+}
+
+.backdrop::before {
+  content: "";
+  background: var(--zellij) center / 320px 240px;
+  opacity: var(--zellij-opacity);
+}
+
+/* Buttons. */
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.button-primary,
+.button-secondary,
+.button-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    color var(--motion-fast);
+}
+
+.button-primary {
+  padding: 0 1.25rem;
+  font-weight: 600;
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.button-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 90%, var(--background));
+}
+
+.button-secondary {
+  padding: 0 1rem;
+  border-color: var(--border);
+  color: var(--foreground);
+  background: var(--card);
+}
+
+.button-icon {
+  width: 2.5rem;
+  padding: 0;
+  color: var(--muted-foreground);
+  background: transparent;
+}
+
+.button-secondary:hover:not(:disabled),
+.button-icon:hover:not(:disabled) {
+  color: var(--accent-foreground);
+  background: var(--accent);
+}
+
+.button-wide {
+  align-self: stretch;
+  min-height: 2.75rem;
+  font-size: 1rem;
+}
+
+/* A surface with a thin border, as on the web (.codex-card). */
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+
+.icon {
+  flex: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

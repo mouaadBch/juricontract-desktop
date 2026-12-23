@@ -1,12 +1,13 @@
+import { CircleAlert, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import logo from "./assets/logo.png";
 import { ExtractedText } from "./components/ExtractedText";
 import { FileDrop } from "./components/FileDrop";
 import { LiveReading } from "./components/LiveReading";
 import { SelectedFiles } from "./components/SelectedFiles";
+import { ThemeButton } from "./components/ThemeButton";
 import { extractText, follow, forgetPhotos, type Extraction, type LivePage } from "./lib/extraction";
 import { errorMessage, selectFiles, type FileInfo, type SelectionError } from "./lib/fileInfo";
-import "./App.css";
 
 function App() {
   const [files, setFiles] = useState<FileInfo[]>([]);
@@ -51,34 +52,50 @@ function App() {
   }
 
   return (
-    <main className={(reading && live) || extraction?.pages.some((p) => p.photo) ? "app is-wide" : "app"}>
+    <>
+      <div className="backdrop" aria-hidden="true" />
       <header className="app-header">
         <img src={logo} className="app-logo" alt="" />
-        <h1>JuriContrat</h1>
+        <span className="app-name">JuriContrat</span>
+        <span className="offline" title="Vos fichiers ne quittent pas cet ordinateur.">
+          <ShieldCheck className="icon" size={16} aria-hidden="true" />
+          Hors ligne
+        </span>
+        <ThemeButton />
       </header>
 
-      <FileDrop onPaths={addPaths} disabled={checking || reading} />
+      <main className={(reading && live) || extraction?.pages.some((p) => p.photo) ? "app is-wide" : "app"}>
+        {files.length === 0 && (
+          <div className="intro">
+            <h1>Votre contrat reste sur cet ordinateur</h1>
+            <p>Il est lu ici, sans internet : rien n'est envoyé.</p>
+          </div>
+        )}
 
-      {error && (
-        <p className="message-error" role="alert" dir="auto">
-          {errorMessage(error)}
-        </p>
-      )}
+        <FileDrop onPaths={addPaths} disabled={checking || reading} compact={files.length > 0} />
 
-      {files.length > 0 && (
-        <>
-          <SelectedFiles files={files} onChange={changeFiles} onError={setError} disabled={reading} />
-          {!extraction && !reading && (
-            <button type="button" className="button-primary button-wide" onClick={readText}>
-              Lire le texte
-            </button>
-          )}
-          {reading && <LiveReading files={files} live={live} />}
-        </>
-      )}
+        {error && (
+          <p className="message-error" role="alert">
+            <CircleAlert className="icon" size={18} aria-hidden="true" />
+            <span dir="auto">{errorMessage(error)}</span>
+          </p>
+        )}
 
-      {extraction && <ExtractedText extraction={extraction} files={files} />}
-    </main>
+        {files.length > 0 && (
+          <>
+            <SelectedFiles files={files} onChange={changeFiles} onError={setError} disabled={reading} />
+            {!extraction && !reading && (
+              <button type="button" className="button-primary button-wide" onClick={readText}>
+                Lire le texte
+              </button>
+            )}
+            {reading && <LiveReading files={files} live={live} />}
+          </>
+        )}
+
+        {extraction && <ExtractedText extraction={extraction} files={files} />}
+      </main>
+    </>
   );
 }
 

@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { errorMessage, type SelectionError } from "../lib/fileInfo";
 
@@ -86,11 +87,12 @@ export function PagePreview({ source, onClose }: Props) {
         </p>
         {source.openExternal && (
           <button type="button" className="button-secondary" onClick={source.openExternal}>
+            <ExternalLink size={16} aria-hidden="true" />
             Ouvrir dans l'application par défaut
           </button>
         )}
         <button type="button" className="button-icon" onClick={() => dialog.current?.close()} aria-label="Fermer">
-          ✕
+          <X size={18} aria-hidden="true" />
         </button>
       </div>
 
@@ -98,12 +100,12 @@ export function PagePreview({ source, onClose }: Props) {
         {many && (
           <button
             type="button"
-            className="preview-arrow"
+            className="button-icon preview-arrow"
             onClick={() => go(-1)}
             disabled={index === 0}
             aria-label="Page précédente"
           >
-            ‹
+            <ChevronLeft size={24} aria-hidden="true" />
           </button>
         )}
         <div className="preview-page">
@@ -120,12 +122,12 @@ export function PagePreview({ source, onClose }: Props) {
         {many && (
           <button
             type="button"
-            className="preview-arrow"
+            className="button-icon preview-arrow"
             onClick={() => go(1)}
             disabled={index === source.pageCount - 1}
             aria-label="Page suivante"
           >
-            ›
+            <ChevronRight size={24} aria-hidden="true" />
           </button>
         )}
       </div>

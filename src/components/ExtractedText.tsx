@@ -52,7 +52,7 @@ export function ExtractedText({ extraction, files }: Props) {
       )}
 
       {pages.map((page, index) => (
-        <article key={index} className={page.photo ? "extracted-page has-photo" : "extracted-page"}>
+        <article key={index} className={page.photo ? "extracted-page card has-photo" : "extracted-page card"}>
           {pages.length > 1 && <h3 className="extracted-page-title">Page {index + 1}</h3>}
           {page.photo ? (
             <PhotoAndLines page={index} photo={page.photo} files={files} />
