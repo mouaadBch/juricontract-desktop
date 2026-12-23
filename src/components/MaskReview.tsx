@@ -1,44 +1,39 @@
-import { Check, CircleAlert, Undo2 } from "lucide-react";
+import { Check, CircleAlert, EyeOff, Redo2, Undo2 } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { errorMessage, type SelectionError } from "../lib/fileInfo";
-import {
-  CHOICES,
-  countPlaces,
-  hiddenValue,
-  hideText,
-  labelOf,
-  showValue,
-  undoCorrection,
-  wholeWords,
-} from "../lib/masking";
+import { CHOICES, countPlaces, labelOf, wholeWords } from "../lib/masking";
+import { hiddenValue, type Review } from "../lib/review";
+import { SearchBox } from "./SearchBox";
 
 type Props = {
-  /** The masked text of each page, or null while the original is shown: there is nothing to correct. */
-  masked: string[] | null;
-  /** Called with the new pages after each correction. */
-  onMasked: (pages: string[]) => void;
-  /** The pages, as PageText shows them. */
+  review: Review;
+  /** False while the original is shown: there is nothing to correct on it. */
+  active: boolean;
+  /** The pages, masked ones in a PageEditor. */
   children: ReactNode;
 };
 
 /** What the user clicked on or selected, and where the small window about it opens. */
-type Target = { left: number; top: number } & ({ placeholder: string; value: string } | { text: string });
+type Target = { left: number; top: number } & (
+  | { placeholder: string; value: string }
+  /** First a single button, then the kinds of data to choose from. */
+  | { text: string; choosing: boolean }
+);
 
 /** Width of that small window, in pixels: the same as `.review-window` in App.css. */
 const WINDOW_WIDTH = 352;
 
 /**
- * Lets the user correct the masked contract: a click on a placeholder tells what it hides and can
- * show it again; words selected in the text can be hidden. Rust makes each change on every page.
+ * The tools around the masked contract: undo, search, hide the words selected, and a small window
+ * that tells what a placeholder hides and can show it again.
  */
-export function MaskReview({ masked, onMasked, children }: Props) {
-  const active = masked !== null;
+export function MaskReview({ review, active, children }: Props) {
+  const { pages, change, unchecked, reviewed } = review;
   const area = useRef<HTMLDivElement>(null);
   const opened = useRef<HTMLDivElement>(null);
   const [target, setTarget] = useState<Target | null>(null);
-  const [corrections, setCorrections] = useState(0);
-  const [reviewed, setReviewed] = useState(false);
-  const [error, setError] = useState<SelectionError | null>(null);
+  const [refused, setRefused] = useState<SelectionError | null>(null);
+  const error = review.error ?? refused;
 
   /** Where to open the window for a place on the screen: under it, inside the page. */
   function under(place: DOMRect) {
@@ -52,33 +47,37 @@ export function MaskReview({ masked, onMasked, children }: Props) {
   async function openPlaceholder(chip: Element) {
     const placeholder = chip.textContent ?? "";
     const place = under(chip.getBoundingClientRect());
+    setRefused(null);
     try {
       setTarget({ ...place, placeholder, value: await hiddenValue(placeholder) });
-    } catch (refused) {
-      setError(refused as SelectionError);
+    } catch (error) {
+      setRefused(error as SelectionError);
     }
+  }
+
+  function openSelection() {
+    const selected = selectedWords(area.current);
+    setTarget(selected && { ...under(selected.place), text: selected.text, choosing: false });
+    return selected !== null;
   }
 
   useEffect(() => {
     if (!active) return;
     function onPointerUp(event: PointerEvent) {
       const at = event.target as Element;
-      if (at.closest(".review-window")) return;
-      setTarget(null);
+      if (at.closest(".review-window, .review-bar")) return;
       // The browser updates the selection just after this event.
       setTimeout(() => {
-        const selected = selectedWords(area.current);
         const chip = at.closest(".hidden-value");
-        if (selected) setTarget({ ...under(selected.place), text: selected.text });
-        else if (chip && area.current?.contains(chip)) openPlaceholder(chip);
+        if (!openSelection() && chip && area.current?.contains(chip)) openPlaceholder(chip);
       });
     }
     document.addEventListener("pointerup", onPointerUp);
-    return () => {
-      document.removeEventListener("pointerup", onPointerUp);
-      setTarget(null);
-    };
+    return () => document.removeEventListener("pointerup", onPointerUp);
   }, [active]);
+
+  // The place it was about may have moved or gone.
+  useEffect(() => setTarget(null), [active, pages]);
 
   useEffect(() => {
     if (!target) return;
@@ -89,36 +88,102 @@ export function MaskReview({ masked, onMasked, children }: Props) {
     return () => document.removeEventListener("keydown", onEscape);
   }, [target]);
 
-  async function correct(change: () => Promise<string[]>, step: 1 | -1) {
-    setTarget(null);
-    setError(null);
-    try {
-      onMasked(await change());
-      setCorrections((count) => count + step);
-      setReviewed(false);
-      getSelection()?.removeAllRanges();
-    } catch (refused) {
-      setError(refused as SelectionError);
-    }
-  }
-
+  /** Before the editor gets the key. */
   function onKeyDown(event: KeyboardEvent) {
-    const chip = (event.target as Element).closest(".hidden-value");
-    if (chip && (event.key === "Enter" || event.key === " ")) {
+    const at = event.target as Element;
+    if (!active || at.closest("input")) return;
+    const chip = at.closest(".hidden-value");
+    const key = event.key.toLowerCase();
+    const handled = () => {
       event.preventDefault();
+      event.stopPropagation();
+    };
+    if (chip && (key === "enter" || key === " ")) {
+      handled();
       openPlaceholder(chip);
+    } else if ((event.ctrlKey || event.metaKey) && (key === "z" || key === "y")) {
+      handled();
+      change(key === "y" || event.shiftKey ? "redo" : "undo");
     }
   }
 
   return (
-    <div ref={area} className="review" onKeyDown={onKeyDown}>
+    <div
+      ref={area}
+      className="review"
+      onKeyDownCapture={onKeyDown}
+      onKeyUp={(event) => active && event.key === "Shift" && openSelection()}
+    >
+      {active && pages && (
+        <div className="review-bar card" role="toolbar" aria-label="Correction du texte masqué">
+          <button
+            type="button"
+            className="button-icon"
+            onClick={() => change("undo")}
+            disabled={!review.canUndo && !unchecked}
+            aria-label="Annuler"
+            title="Annuler (Ctrl+Z)"
+          >
+            <Undo2 size={18} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="button-icon"
+            onClick={() => change("redo")}
+            disabled={!review.canRedo || unchecked}
+            aria-label="Rétablir"
+            title="Rétablir (Ctrl+Maj+Z)"
+          >
+            <Redo2 size={18} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="button-secondary"
+            disabled={!target || !("text" in target)}
+            onClick={() => setTarget((now) => now && "text" in now ? { ...now, choosing: true } : now)}
+            title="Sélectionnez d'abord du texte"
+          >
+            <EyeOff size={16} aria-hidden="true" />
+            Masquer
+          </button>
+          <SearchBox area={area} pages={pages} />
+          <p className="review-state" role="status">
+            {unchecked ? (
+              "Vérification…"
+            ) : reviewed ? (
+              <>
+                <Check className="icon" size={18} strokeWidth={3} aria-hidden="true" />
+                Texte relu
+              </>
+            ) : null}
+          </p>
+          {!reviewed && (
+            <button
+              type="button"
+              className="button-primary"
+              // What was typed last may hold a name: it has to be checked first.
+              disabled={unchecked}
+              onClick={() => review.setReviewed(true)}
+            >
+              J'ai tout relu
+            </button>
+          )}
+          {error && (
+            <p className="message-error" role="alert">
+              <CircleAlert className="icon" size={18} aria-hidden="true" />
+              {errorMessage(error)}
+            </p>
+          )}
+        </div>
+      )}
+
       {children}
 
-      {masked && target && (
+      {active && pages && target && (
         <div
           ref={opened}
           tabIndex={-1}
-          className="review-window card"
+          className={"text" in target && !target.choosing ? "review-window is-small card" : "review-window card"}
           role="dialog"
           aria-label="Corriger le masquage"
           style={{ left: target.left, top: target.top }}
@@ -129,17 +194,17 @@ export function MaskReview({ masked, onMasked, children }: Props) {
                 {target.value}
               </p>
               <p className="review-detail">
-                {labelOf(target.placeholder)} · {places(countPlaces(masked, target.placeholder))}
+                {labelOf(target.placeholder)} · {countPlaces(pages, target.placeholder)} fois dans le contrat
               </p>
               <button
                 type="button"
                 className="button-secondary"
-                onClick={() => correct(() => showValue(target.placeholder), 1)}
+                onClick={() => change("show", target.placeholder)}
               >
                 Ne plus masquer
               </button>
             </>
-          ) : (
+          ) : target.choosing ? (
             <>
               <p className="review-value" dir="auto">
                 {target.text}
@@ -151,46 +216,21 @@ export function MaskReview({ masked, onMasked, children }: Props) {
                     key={family}
                     type="button"
                     className="button-secondary"
-                    onClick={() => correct(() => hideText(target.text, family), 1)}
+                    onClick={() => change("hide", target.text, family)}
                   >
                     {labelOf(family)}
                   </button>
                 ))}
               </div>
             </>
-          )}
-        </div>
-      )}
-
-      {active && (
-        <div className="review-bar card">
-          {error && (
-            <p className="message-error" role="alert">
-              <CircleAlert className="icon" size={18} aria-hidden="true" />
-              {errorMessage(error)}
-            </p>
-          )}
-          <p className="review-state" role="status">
-            {reviewed ? (
-              <>
-                <Check className="icon" size={18} strokeWidth={3} aria-hidden="true" />
-                Texte relu
-              </>
-            ) : corrections > 0 ? (
-              `${corrections} correction${corrections > 1 ? "s" : ""}`
-            ) : (
-              "Relisez le texte jusqu'à la fin"
-            )}
-          </p>
-          {corrections > 0 && (
-            <button type="button" className="button-secondary" onClick={() => correct(undoCorrection, -1)}>
-              <Undo2 size={16} aria-hidden="true" />
-              Annuler la dernière
-            </button>
-          )}
-          {!reviewed && (
-            <button type="button" className="button-primary" onClick={() => setReviewed(true)}>
-              J'ai tout relu
+          ) : (
+            <button
+              type="button"
+              className="button-secondary"
+              onClick={() => setTarget({ ...target, choosing: true })}
+            >
+              <EyeOff size={16} aria-hidden="true" />
+              Masquer
             </button>
           )}
         </div>
@@ -198,8 +238,6 @@ export function MaskReview({ masked, onMasked, children }: Props) {
     </div>
   );
 }
-
-const places = (count: number) => (count > 1 ? `${count} fois dans le contrat` : "1 fois dans le contrat");
 
 /** The whole words and placeholders the user selected in a paragraph of `area`, if any. */
 function selectedWords(area: Element | null): { text: string; place: DOMRect } | null {

@@ -18,6 +18,12 @@
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-document": "^3.35.3",
+    "@tiptap/extension-paragraph": "^3.35.3",
+    "@tiptap/extension-text": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
     "lucide-react": "^1.96.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

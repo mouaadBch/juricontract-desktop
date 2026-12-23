@@ -15,7 +15,7 @@ use std::thread;
 /// If loading failed (model missing), it stays failed until the app restarts, as for the OCR.
 static MODEL: OnceLock<Option<Redactor>> = OnceLock::new();
 
-fn model(candidate_dirs: &[PathBuf]) -> Result<&'static Redactor, FileError> {
+pub fn model(candidate_dirs: &[PathBuf]) -> Result<&'static Redactor, FileError> {
     MODEL
         .get_or_init(|| candidate_dirs.iter().find_map(|dir| load(dir)))
         .as_ref()
@@ -35,9 +35,10 @@ fn mask(pages: Vec<String>, model_dirs: &[PathBuf]) -> Result<Masked, FileError>
 }
 
 /// The personal data of one page: what the model and our own rules find, without what must stay visible.
-fn find_in(model: &Redactor, text: &str) -> Result<Vec<Span>, newmean_pii::Error> {
+pub fn find_in(model: &Redactor, text: &str) -> Result<Vec<Found>, FileError> {
     let mut by_model = Vec::new();
-    for span in model.detect(text)? {
+    let spans = model.detect(text).map_err(|_| FileError::MaskingFailed)?;
+    for span in spans {
         let mut found = Found {
             start: span.start,
             end: span.end,
@@ -62,7 +63,7 @@ fn find_in(model: &Redactor, text: &str) -> Result<Vec<Span>, newmean_pii::Error
     let mut found = combine(text, by_model, moroccan_rules::find(text));
     found.extend(moroccan_rules::names_in_a_list(text, &found));
     found.sort_by_key(|f| f.start);
-    Ok(to_spans(text, &join_addresses(text, found)))
+    Ok(join_addresses(text, found))
 }
 
 /// Puts together what the model and the rules found, so that no two values overlap.
@@ -131,7 +132,7 @@ fn join_addresses(text: &str, found: Vec<Found>) -> Vec<Found> {
 }
 
 /// Values in the form the vault takes. `found` is in reading order, without overlaps.
-fn to_spans(text: &str, found: &[Found]) -> Vec<Span> {
+pub fn to_spans(text: &str, found: &[Found]) -> Vec<Span> {
     let (mut byte, mut chars, mut utf16) = (0, 0, 0);
     let mut count_to = |end: usize| {
         chars += text[byte..end].chars().count();
@@ -165,14 +166,18 @@ fn find(model: &Redactor, pages: &[String]) -> Result<Vec<Vec<Span>>, FileError>
         let workers: Vec<_> = pages
             .chunks(share)
             .map(|pages| {
-                scope.spawn(move || pages.iter().map(|text| find_in(model, text)).collect())
+                scope.spawn(move || {
+                    let spans = |text: &String| Ok(to_spans(text, &find_in(model, text)?));
+                    pages.iter().map(spans).collect()
+                })
             })
             .collect();
         let mut found = Vec::with_capacity(pages.len());
         for worker in workers {
-            let spans: Result<Vec<_>, _> = worker.join().map_err(|_| FileError::MaskingFailed)?;
+            let spans: Result<Vec<_>, FileError> =
+                worker.join().map_err(|_| FileError::MaskingFailed)?;
             // One page that fails refuses them all: text that was not checked must never pass for masked.
-            found.extend(spans.map_err(|_: newmean_pii::Error| FileError::MaskingFailed)?);
+            found.extend(spans?);
         }
         Ok(found)
     })

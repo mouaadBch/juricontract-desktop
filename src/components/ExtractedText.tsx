@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { Extraction, PhotoView } from "../lib/extraction";
 import { loadPageUrl, type FileInfo } from "../lib/fileInfo";
-import { countHidden, cutAtPlaceholders } from "../lib/masking";
+import { countHidden } from "../lib/masking";
+import { useReview, type Review } from "../lib/review";
 import { turn } from "../lib/turn";
 import { MaskReview } from "./MaskReview";
+import { PageEditor } from "./PageEditor";
 import { PhotoAsRead } from "./PhotoAsRead";
 import { ReadingSteps } from "./ReadingSteps";
 
@@ -11,8 +13,6 @@ type Props = {
   extraction: Extraction;
   /** The same pages with placeholders, or null until they are ready. */
   masked: string[] | null;
-  /** Called with the new pages when the user corrects what is hidden. */
-  onMasked: (pages: string[]) => void;
   /** The placeholders are being put in. When this is over and `masked` is null, it failed. */
   masking: boolean;
   /** The files read: for photos, one per page. */
@@ -20,13 +20,14 @@ type Props = {
 };
 
 /**
- * The contract page by page: the masked text once it is ready, or the text as it was read. A photo or
+ * The contract page by page: the masked text once it is ready, to edit, or the text as it was read. A photo or
  * a scanned page is shown next to its text, so they can be compared.
  */
-export function ExtractedText({ extraction, masked, onMasked, masking, files }: Props) {
+export function ExtractedText({ extraction, masked, masking, files }: Props) {
   const { pages, direction } = extraction;
   const [wantsOriginal, setWantsOriginal] = useState(false);
-  const shown = wantsOriginal ? null : masked;
+  const review = useReview(masked);
+  const shown = wantsOriginal ? null : review.pages;
   const hasPhotos = pages.some((p) => p.photo);
   const small = pages.flatMap((p, i) => (p.tooSmall ? [i + 1] : []));
 
@@ -40,9 +41,11 @@ export function ExtractedText({ extraction, masked, onMasked, masking, files }: 
     <article key={index} className={page.photo ? "extracted-page card has-photo" : "extracted-page card"}>
       {pages.length > 1 && <h3 className="extracted-page-title">Page {index + 1}</h3>}
       {page.photo ? (
-        <PhotoAndText page={index} photo={page.photo} masked={shown?.[index]} files={files} />
+        <PhotoAndText page={index} photo={page.photo} masked={shown?.[index]} onEdit={review.edit} files={files} />
+      ) : shown ? (
+        <PageEditor page={index} text={shown[index]} direction={direction} onEdit={review.edit} />
       ) : (
-        <PageText text={shown?.[index] ?? page.text} direction={direction} />
+        <PageText text={page.text} direction={direction} />
       )}
     </article>
   ));
@@ -58,7 +61,7 @@ export function ExtractedText({ extraction, masked, onMasked, masking, files }: 
             {hasPhotos && !shown && " · passez la souris sur une ligne pour la retrouver sur l'image"}
           </span>
         </p>
-        {masked && (
+        {review.pages && (
           <div className="switch" role="group" aria-label="Texte affiché">
             <button type="button" aria-pressed={!wantsOriginal} onClick={() => setWantsOriginal(false)}>
               Masqué
@@ -71,8 +74,8 @@ export function ExtractedText({ extraction, masked, onMasked, masking, files }: 
       </div>
 
       <div role="status">
-        {masked ? (
-          <HiddenSummary masked={masked} />
+        {review.pages ? (
+          <HiddenSummary masked={review.pages} />
         ) : masking ? (
           <p className="extracted-note">Masquage des données personnelles…</p>
         ) : (
@@ -93,7 +96,7 @@ export function ExtractedText({ extraction, masked, onMasked, masking, files }: 
         </p>
       )}
 
-      <MaskReview masked={shown} onMasked={onMasked}>
+      <MaskReview review={review} active={shown !== null}>
         {articles}
       </MaskReview>
     </section>
@@ -119,7 +122,7 @@ function HiddenSummary({ masked }: { masked: string[] }) {
       )}
       <p className="extracted-note">
         À vérifier : une donnée peut avoir échappé au masquage. Cliquez sur une étiquette pour voir ce qu'elle
-        cache, ou sélectionnez du texte pour le masquer.
+        cache, sélectionnez du texte pour le masquer, ou corrigez-le directement.
       </p>
     </div>
   );
@@ -130,6 +133,7 @@ type PhotoAndTextProps = {
   photo: PhotoView;
   /** The masked text of the page, when it is the one to show. */
   masked: string | undefined;
+  onEdit: Review["edit"];
   files: FileInfo[];
 };
 
@@ -138,7 +142,7 @@ type PhotoAndTextProps = {
  * picture. They open one after the other, because a short page is read too fast for its lines to be
  * seen on the live screen.
  */
-function PhotoAndText({ page, photo, masked, files }: PhotoAndTextProps) {
+function PhotoAndText({ page, photo, masked, onEdit, files }: PhotoAndTextProps) {
   const [pointed, setPointed] = useState<number | null>(null);
   const direction = mostlyArabic(photo) ? "rtl" : "ltr";
   return (
@@ -150,8 +154,10 @@ function PhotoAndText({ page, photo, masked, files }: PhotoAndTextProps) {
         pointed={pointed}
         onPoint={setPointed}
       />
-      {masked !== undefined || photo.lines.every((line) => line.trust === "unread") ? (
-        <PageText text={masked ?? ""} direction={direction} />
+      {masked !== undefined ? (
+        <PageEditor page={page} text={masked} direction={direction} onEdit={onEdit} />
+      ) : photo.lines.every((line) => line.trust === "unread") ? (
+        <PageText text="" direction={direction} />
       ) : (
         <ul className="read-lines" dir={direction}>
           {photo.lines.map((line, i) =>
@@ -181,40 +187,17 @@ function mostlyArabic(photo: PhotoView): boolean {
   return count(/\p{Script=Arabic}/gu) > count(/\p{Script=Latin}/gu);
 }
 
-/**
- * Each paragraph takes its own direction (`dir="auto"`, from its first letter), so Arabic reads right
- * to left and French left to right, even in a contract that mixes both. One without any letter, such
- * as a placeholder alone, keeps the page's.
- */
+/** The text as it was read. Each paragraph takes its own direction, as in PageEditor. */
 function PageText({ text, direction }: { text: string; direction: Extraction["direction"] }) {
   const paragraphs = text.split("\n").filter((paragraph) => paragraph.trim());
   if (paragraphs.length === 0) return <p className="extracted-note">Aucun texte trouvé sur cette page.</p>;
   return (
     <div className="extracted-text" dir={direction} lang={direction === "rtl" ? "ar" : "fr"}>
-      {paragraphs.map((paragraph, i) => {
-        const parts = cutAtPlaceholders(paragraph);
-        const hasLetters = parts.some(({ part, label }) => !label && /\p{L}/u.test(part));
-        return (
-          <p key={i} dir={hasLetters ? "auto" : undefined}>
-            {parts.map(({ part, label }, j) =>
-              label ? (
-                <bdi
-                  key={j}
-                  dir="ltr"
-                  className="hidden-value"
-                  role="button"
-                  tabIndex={0}
-                  title={`Masqué : ${label}`}
-                >
-                  {part}
-                </bdi>
-              ) : (
-                part
-              ),
-            )}
-          </p>
-        );
-      })}
+      {paragraphs.map((paragraph, i) => (
+        <p key={i} dir={/\p{L}/u.test(paragraph) ? "auto" : undefined}>
+          {paragraph}
+        </p>
+      ))}
     </div>
   );
 }

@@ -42,6 +42,8 @@ export const labelOf = (placeholder: string) => FAMILIES[familyOf(placeholder)][
 export const maskText = ({ pages }: Extraction) =>
   callRust<string[]>("mask_text", { pages: pages.map((page) => page.text) });
 
+export const isPlaceholder = (text: string) => text.replace(PLACEHOLDER, "") === "" && text !== "";
+
 /** Cuts masked text into plain text and placeholders; `label` is null for plain text. */
 export const cutAtPlaceholders = (text: string) =>
   text.split(PLACEHOLDER).map((part, i) => ({ part, label: i % 2 ? labelOf(part) : null }));
@@ -70,14 +72,3 @@ export function wholeWords(paragraph: string, start: number, end: number): strin
   const last = touched[touched.length - 1];
   return paragraph.slice(touched[0].index, last.index + last[0].length);
 }
-
-/** The real value behind a placeholder. */
-export const hiddenValue = (placeholder: string) => callRust<string>("hidden_value", { placeholder });
-
-/** Shows again the value behind a placeholder. Like the two next ones, returns the new masked pages. */
-export const showValue = (placeholder: string) => callRust<string[]>("show_value", { placeholder });
-
-/** Hides words of the masked text everywhere. They can contain placeholders. */
-export const hideText = (text: string, family: Family) => callRust<string[]>("hide_text", { text, family });
-
-export const undoCorrection = () => callRust<string[]>("undo_correction", {});

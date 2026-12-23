@@ -104,7 +104,6 @@ function App() {
           <ExtractedText
             extraction={extraction}
             masked={masked}
-            onMasked={setMasked}
             masking={reading}
             files={files}
           />

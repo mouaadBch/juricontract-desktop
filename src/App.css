@@ -511,9 +511,12 @@
   gap: 0.75rem;
 }
 
+/* A sheet of paper. */
 .extracted-page {
-  padding: 1.25rem 1.5rem;
+  padding: 2.5rem clamp(1.5rem, 7%, 4rem) 3rem;
+  border-radius: var(--radius);
   line-height: 1.8;
+  box-shadow: 0 2px 14px rgb(0 0 0 / 0.07);
 }
 
 .extracted-text p {
@@ -524,6 +527,7 @@
 }
 
 .extracted-page.has-photo {
+  padding: 1.25rem 1.5rem;
   display: grid;
   gap: 1rem 1.5rem;
 }
@@ -541,7 +545,8 @@
 
   .has-photo .photo {
     position: sticky;
-    top: calc(var(--header-height) + 1rem);
+    /* Under the header and the tools. */
+    top: calc(var(--header-height) + 5.25rem);
   }
 }
 
@@ -703,17 +708,27 @@
   padding: 0 0.75rem;
 }
 
-/* Always in view, at the bottom of the window while the contract scrolls. */
+/* First only the button, next to the words selected. */
+.review-window.is-small {
+  width: auto;
+  padding: 0.3rem;
+}
+
+.is-small .button-secondary {
+  border-color: transparent;
+}
+
+/* The tools stay in view, under the header, while the contract scrolls. */
 .review-bar {
   position: sticky;
-  bottom: 1rem;
-  z-index: 4;
+  top: calc(var(--header-height) + 0.5rem);
+  z-index: 6;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.1);
 }
 
 .review-bar .message-error {
@@ -721,12 +736,85 @@
 }
 
 .review-state {
-  flex: 1;
   display: flex;
   align-items: center;
   gap: 0.4rem;
   margin: 0;
+  font-size: 0.875rem;
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.review-state:empty {
+  display: none;
+}
+
+.search {
+  flex: 1;
+  min-width: 12rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2.5rem;
+  box-sizing: border-box;
+  padding-inline: 0.75rem 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--muted-foreground);
+}
+
+.search:focus-within {
+  border-color: var(--primary);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--foreground);
+  background: transparent;
+}
+
+.search .button-icon {
+  width: 2rem;
+  min-height: 2rem;
+}
+
+.search-count {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+/* Black on yellow, in dark mode too. */
+::highlight(found) {
+  color: hsl(0 0% 9%);
+  background-color: hsl(48 95% 76%);
+}
+
+::highlight(found-current) {
+  color: hsl(0 0% 9%);
+  background-color: hsl(33 95% 60%);
+}
+
+/* The text of a page, to edit. */
+.ProseMirror {
+  min-height: 6rem;
+  outline: none;
+  white-space: pre-wrap;
+  caret-color: var(--primary);
+}
+
+.extracted-page:has(.ProseMirror-focused) {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+}
+
+/* Empty lines only separate paragraphs, which already have some space around them. */
+.ProseMirror p:has(> br:only-child) {
+  margin-bottom: 0;
+  line-height: 0.75;
 }
 
 /* ---- The picture that was read, and its lines. ---- */
