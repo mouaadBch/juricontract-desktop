@@ -1,14 +1,20 @@
 // Downloads the pdfium library this app ships with into src-tauri/pdfium/ (git-ignored).
 // Run once per machine (and in CI) with `npm run fetch:pdfium`.
 // The version must match the `pdfium_*` API feature of the pdfium-render crate in src-tauri/Cargo.toml.
-import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, copyFileSync, existsSync, writeFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { basename, join } from "node:path";
+import { appDir, download } from "./download.mjs";
 
 const VERSION = "chromium/8179";
+
+/** The same file for both kinds of Mac. */
+const MAC = {
+  asset: "pdfium-mac-univ.tgz",
+  sha256: "7512d05e5efdb977f00148b9325ebd788ec936a84751cb945c7135c6a2525383",
+  file: "lib/libpdfium.dylib",
+};
 
 /** Per OS: release asset, its SHA-256, and where the library sits inside the archive. */
 const TARGETS = {
@@ -17,16 +23,8 @@ const TARGETS = {
     sha256: "b4766a6bf2856efbcc6c3cc7d6ae9022bdc6bb36ddc1acdd92d1f1873f773f4b",
     file: "lib/libpdfium.so",
   },
-  "darwin-arm64": {
-    asset: "pdfium-mac-univ.tgz",
-    sha256: "7512d05e5efdb977f00148b9325ebd788ec936a84751cb945c7135c6a2525383",
-    file: "lib/libpdfium.dylib",
-  },
-  "darwin-x64": {
-    asset: "pdfium-mac-univ.tgz",
-    sha256: "7512d05e5efdb977f00148b9325ebd788ec936a84751cb945c7135c6a2525383",
-    file: "lib/libpdfium.dylib",
-  },
+  "darwin-arm64": MAC,
+  "darwin-x64": MAC,
   "win32-x64": {
     asset: "pdfium-win-x64.tgz",
     sha256: "836a77c9053f624839c66010cddea7b675628a36b8831d2330178bb169d241b6",
@@ -41,28 +39,15 @@ if (!target) {
   process.exit(1);
 }
 
-const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const outDir = join(root, "src-tauri", "pdfium");
-const outFile = join(outDir, target.file.split("/").pop());
+const outDir = appDir("pdfium");
+const outFile = join(outDir, basename(target.file));
 if (existsSync(outFile) && !process.argv.includes("--force")) {
   console.log(`pdfium already present: ${outFile} (use --force to download again)`);
   process.exit(0);
 }
 
 const url = `https://github.com/bblanchon/pdfium-binaries/releases/download/${encodeURIComponent(VERSION)}/${target.asset}`;
-console.log(`Downloading ${url}`);
-const response = await fetch(url);
-if (!response.ok) {
-  console.error(`Download failed: ${response.status} ${response.statusText}`);
-  process.exit(1);
-}
-const archive = Buffer.from(await response.arrayBuffer());
-
-const digest = createHash("sha256").update(archive).digest("hex");
-if (digest !== target.sha256) {
-  console.error(`Checksum mismatch for ${target.asset}: expected ${target.sha256}, got ${digest}`);
-  process.exit(1);
-}
+const archive = await download(url, target.sha256);
 
 const work = mkdtempSync(join(tmpdir(), "pdfium-"));
 try {

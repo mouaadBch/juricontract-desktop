@@ -8,3 +8,6 @@
 
 # pdfium library, downloaded by `npm run fetch:pdfium`
 /pdfium/
+
+# OCR models, downloaded by `npm run fetch:ocr`
+/ocr/

@@ -18,34 +18,35 @@ Related repos (siblings of this folder): `../contralyse-frontend` (the React web
 ## Commands
 
 1. `npm run fetch:pdfium` — once per machine (and in CI): downloads the pinned pdfium library into `src-tauri/pdfium/` (git-ignored, checksum-verified). Builds and the PDF tests need it.
-2. `npm run tauri dev` — run the app (Vite on port 1420 + the Rust app; reloads on save).
-3. `npm run check-all` — TypeScript typecheck, `cargo fmt --check` and `cargo clippy -D warnings`. Run it before declaring work done.
-4. `cargo test --manifest-path src-tauri/Cargo.toml` — Rust tests.
-5. `npm run tauri build` — installers into `src-tauri/target/release/bundle/` (Linux only from this machine; Windows/macOS need CI).
-6. `npx tauri icon app-icon.png` — regenerate every icon from the 1024×1024 source, then delete the `android/` and `ios/` folders it creates in `src-tauri/icons/` (desktop only).
+2. `npm run fetch:ocr` — same, for the OCR models in `src-tauri/ocr/` (page flattener, line detector, Tesseract Arabic + French). The first Rust build also compiles Tesseract from source: it needs CMake and a C++ compiler.
+3. `npm run tauri dev` — run the app (Vite on port 1420 + the Rust app; reloads on save).
+4. `npm run check-all` — TypeScript typecheck, `cargo fmt --check` and `cargo clippy -D warnings`. Run it before declaring work done.
+5. `cargo test --manifest-path src-tauri/Cargo.toml` — Rust tests.
+6. `npm run tauri build` — installers into `src-tauri/target/release/bundle/` (Linux only from this machine; Windows/macOS need CI).
+7. `npx tauri icon app-icon.png` — regenerate every icon from the 1024×1024 source, then delete what `bundle.icon` in `tauri.conf.json` doesn't list: `android/`, `ios/`, `Square*.png`, `StoreLogo.png` and `64x64.png` (keep `icon.png`).
 
 ## Architecture
 
 Tauri 2: a React + TypeScript UI (`src/`, Vite) in the OS webview, and a Rust process (`src-tauri/`) for everything heavy.
 
-1. **React** picks the file, shows progress, and hosts the review screen where the user confirms or fixes what was masked. It calls Rust with `invoke("command_name", args)`.
+1. **React** picks the file, shows progress, and hosts the review screen where the user confirms or fixes what was masked. It calls Rust with `callRust("command_name", args)` ([src/lib/fileInfo.ts](src/lib/fileInfo.ts)), which turns every refusal into a `SelectionError` with a French message.
 2. **Rust** does all document work, off the UI thread: file → text → OCR → anonymization. Commands live in `src-tauri/src/` and must be registered in `generate_handler![...]` in [src-tauri/src/lib.rs](src-tauri/src/lib.rs).
-3. **Permissions**: Tauri blocks OS access by default; each plugin's permission goes in [src-tauri/capabilities/default.json](src-tauri/capabilities/default.json). A plugin call that fails silently usually lacks its permission there.
+3. **Permissions**: Tauri blocks OS access by default; each plugin's permission goes in [src-tauri/capabilities/default.json](src-tauri/capabilities/default.json). A plugin call that fails silently usually lacks its permission there. Plugins used from Rust only (`opener`) need none.
 4. **Config**: [src-tauri/tauri.conf.json](src-tauri/tauri.conf.json). The `identifier` `ma.juricontrat.desktop` must never change (it names the app data folder and the update channel).
 
 ### Pipeline
 
 Decided with the owner on 2026-12-22. Items marked **Built.** exist; the rest is planned. Update this section as pieces land.
 
-1. **Built.** Digital PDF and DOCX → text, no OCR ([src-tauri/src/extract.rs](src-tauri/src/extract.rs)). DOCX: `zip` + `quick-xml` on `word/document.xml`. PDF: pdfium gives each character with its position, and [src-tauri/src/pdf_layout.rs](src-tauri/src/pdf_layout.rs) rebuilds lines, right-to-left order, embedded number/Latin runs and paragraphs (pdfium's own text output breaks Arabic). Its thresholds were measured on LibreOffice exports; retune them on real contracts. Pages with under 20 visible characters are marked `needsOcr`. The crate's `pdfium_*` feature must match the library version pinned in [scripts/fetch-pdfium.mjs](scripts/fetch-pdfium.mjs).
-2. Images and scanned PDF pages → OCR in Rust: PaddleOCR ONNX models through `ort` (Arabic + Latin). Tesseract is the fallback. No Python sidecar unless a test proves Rust can't reach the needed Arabic quality.
+1. **Built.** Digital PDF and DOCX → text, no OCR ([src-tauri/src/extract.rs](src-tauri/src/extract.rs)). DOCX ([src-tauri/src/docx.rs](src-tauri/src/docx.rs)): `zip` + `quick-xml` on `word/document.xml`. PDF: pdfium gives each character with its position, and [src-tauri/src/pdf_layout.rs](src-tauri/src/pdf_layout.rs) rebuilds lines, right-to-left order, embedded number/Latin runs and paragraphs (pdfium's own text output breaks Arabic). Its thresholds were measured on LibreOffice exports; retune them on real contracts. Pages with under 20 visible characters are marked `needsOcr`. The crate's `pdfium_*` feature must match the library version pinned in [scripts/fetch-pdfium.mjs](scripts/fetch-pdfium.mjs).
+2. **Built for photos; scanned PDF pages are next.** OCR ([src-tauri/src/ocr.rs](src-tauri/src/ocr.rs)) combines two engines, chosen by measurement on Arabic and French contracts: PaddleOCR's PP-OCRv6 small detector (`oar-ocr`, ONNX Runtime) finds the lines, and Tesseract (`tesseract-rs`, "best" models) reads each one. Don't swap in PaddleOCR's Arabic recognizer (it drops digits and Latin letters in Arabic lines) or Tesseract's own page layout (it loses lines on tilted photos). A photo of paper is cleaned first: UVDoc (`uvdoc.onnx`, through `oar-ocr`) flattens the page and [src-tauri/src/photo_prep.rs](src-tauri/src/photo_prep.rs) takes out shadows. Flattening harms pages that are already flat (98.6% → 96% of words), so evenly lit pages (scans, screenshots) are read as they are, and photos are read twice (light only, then flat + light). The version kept is the one with the most well-read text, not the best average confidence, which stays high when whole lines are missing. The detector's box threshold is 0.45: at the default 0.6, curved lines disappear. Known limit: words printed right on a dark fold are lost. Each line is read once in Arabic and once in French, and [src-tauri/src/ocr_merge.rs](src-tauri/src/ocr_merge.rs) picks the better reading of each word. Never load `ara+fra` together: the languages then steal each other's words (مغربي → `420`, `Idrissi` → `١0655`). Lines read poorly get a second try in raw-line mode. [src-tauri/src/ocr_layout.rs](src-tauri/src/ocr_layout.rs) orders words and lines. Photos whose lines are under 25 pixels high are marked `tooSmall` and the UI asks for a sharper one. The UI shows live progress (a Tauri `Channel`) and then the picture that was read, with a frame around each line (`good`, `check`, `unread`); a green frame can still hide a mistake, so never tell the user it is correct. Those pictures stay in memory (`ReadPhotos`), never on disk, and are dropped when the selection changes. Known weak spot: on small images, Latin letters of a CIN can still be read as digits (`CD654321` → `00654321`), so the Moroccan ID rules must also use the label before the number.
 3. Anonymization → `newmean-pii` Rust crate (pinned version, model files bundled), with its vault for numbered placeholders, plus our own `regex` layer for Moroccan IDs (CIN, ICE, RC, IF, CNSS, 24-digit RIB, phone formats) and `allow` lists for names that must stay (courts, Bank Al-Maghrib, Dahir…).
 4. Review screen → user confirms or edits the masks before anything is sent.
 5. Handoff → "Open in JuriContrat" sends the anonymized text to the web app (needs a new entry point in `../contralyse-frontend`); backend agents must keep placeholders unchanged.
 
 ## Conventions
 
-1. Test contracts live in [src-tauri/tests/fixtures/](src-tauri/tests/fixtures/) (fake names and numbers only): each PDF is an export of the DOCX of the same name, and the tests check both give the same text. `cargo test --manifest-path src-tauri/Cargo.toml print_fixtures -- --ignored --nocapture` prints what the app extracts from each.
+1. Test contracts live in [src-tauri/tests/fixtures/](src-tauri/tests/fixtures/) (fake names and numbers only): each PDF is an export of the DOCX of the same name, and the tests check both give the same text. `*-photo.jpg` are tilted, noisy pictures of them for the OCR tests (the French one is stored sideways with an EXIF note), `contract-ar-small.png` is screenshot-sized, and `contract-ar-curved.jpg` is folded, curved paper. `cargo test --manifest-path src-tauri/Cargo.toml print_files -- --ignored --nocapture` prints what the app reads in each, or in the files named in `JURI_PRINT="a.pdf:b.png"`.
 2. Contracts are in Arabic and French (sometimes both); test every text feature with both, including RTL display.
 3. Brand colors and light/dark come from the web app's tokens (`../contralyse-frontend/src/index.css`); they are CSS variables in [src/App.css](src/App.css).
 4. TypeScript is `strict` here (unlike the web app); keep it.

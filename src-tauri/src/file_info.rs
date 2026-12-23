@@ -7,8 +7,10 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// Files are processed on the laptop, so the limit is about memory and time, not upload size.
-pub const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
-pub const MIN_FILE_BYTES: u64 = 100;
+const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
+const MIN_FILE_BYTES: u64 = 100;
+/// Photos of one contract, one photo per page.
+const MAX_IMAGES: usize = 20;
 
 /// The kinds of file the app accepts, found from the file's first bytes, not from its name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -30,9 +32,6 @@ pub struct FileInfo {
     pub kind: FileKind,
     pub size_bytes: u64,
 }
-
-/// Photos of one contract, one photo per page.
-pub const MAX_IMAGES: usize = 20;
 
 impl FileKind {
     pub fn is_image(self) -> bool {
@@ -59,6 +58,8 @@ pub enum FileError {
     PageNotFound,
     /// The pdfium library is not installed next to the app (see `npm run fetch:pdfium`).
     PdfEngineMissing,
+    /// The OCR models are not installed next to the app (see `npm run fetch:ocr`).
+    OcrEngineMissing,
 }
 
 /// What React receives on refusal: `{ code: "tooLarge", fileName: "scan.png" }`.
@@ -112,10 +113,14 @@ fn inspect_all(paths: &[PathBuf]) -> Result<Vec<FileInfo>, SelectionError> {
         .map(|path| {
             inspect(path).map_err(|code| SelectionError {
                 code,
-                file_name: path.file_name().map(|n| n.to_string_lossy().into_owned()),
+                file_name: file_name(path),
             })
         })
         .collect()
+}
+
+fn file_name(path: &Path) -> Option<String> {
+    path.file_name().map(|n| n.to_string_lossy().into_owned())
 }
 
 fn all_images(files: &[FileInfo]) -> bool {
@@ -150,13 +155,9 @@ pub fn inspect(path: &Path) -> Result<FileInfo, FileError> {
         .unwrap_or_default();
     let kind = detect_kind(&head[..read], &extension).ok_or(FileError::InvalidType)?;
 
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
     Ok(FileInfo {
         path: path.to_string_lossy().into_owned(),
-        name,
+        name: file_name(path).unwrap_or_default(),
         kind,
         size_bytes,
     })

@@ -11,25 +11,11 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// Width of a rendered page, in pixels: sharp on a large screen, still fast to draw.
-pub const PREVIEW_WIDTH: i32 = 1400;
+const PREVIEW_WIDTH: i32 = 1400;
 
 /// pdfium can be loaded only once per process, so one instance is shared by every command.
 /// If loading failed (library missing), it stays failed until the app restarts.
 static PDFIUM: OnceLock<Option<Pdfium>> = OnceLock::new();
-
-/// Where pdfium is looked for: the app's bundled resources and, in development builds only,
-/// src-tauri/pdfium/ where `npm run fetch:pdfium` puts it.
-pub fn library_dirs(app: &tauri::AppHandle) -> Vec<PathBuf> {
-    use tauri::Manager;
-    let mut dirs = Vec::new();
-    if let Ok(resources) = app.path().resource_dir() {
-        dirs.push(resources.join("pdfium"));
-    }
-    if cfg!(debug_assertions) {
-        dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium"));
-    }
-    dirs
-}
 
 /// The shared pdfium instance, loaded on first use from the first folder that has the library.
 pub fn engine(candidate_dirs: &[PathBuf]) -> Result<&'static Pdfium, FileError> {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorMessage, type SelectionError } from "../lib/fileInfo";
 
 /** What the preview shows: a number of pages, each loaded on demand as an image URL. */
@@ -29,7 +29,6 @@ export function PagePreview({ source, onClose }: Props) {
   const [index, setIndex] = useState(source.startPage);
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<SelectionError | null>(null);
-
   const open = useRef(true);
 
   useEffect(() => {
@@ -63,10 +62,7 @@ export function PagePreview({ source, onClose }: Props) {
     };
   }, [index, source]);
 
-  const go = useCallback(
-    (step: number) => setIndex((i) => Math.min(Math.max(i + step, 0), source.pageCount - 1)),
-    [source.pageCount],
-  );
+  const go = (step: number) => setIndex((i) => Math.min(Math.max(i + step, 0), source.pageCount - 1));
 
   const many = source.pageCount > 1;
 

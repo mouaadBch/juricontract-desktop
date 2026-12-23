@@ -16,6 +16,8 @@ type Props = {
   files: FileInfo[];
   onChange: (files: FileInfo[]) => void;
   onError: (error: SelectionError) => void;
+  /** While the contract is being read: the files can be viewed, not changed. */
+  disabled?: boolean;
 };
 
 function EyeIcon() {
@@ -28,7 +30,7 @@ function EyeIcon() {
 }
 
 /** The chosen file, or the pages of a photographed contract in reading order. */
-export function SelectedFiles({ files, onChange, onError }: Props) {
+export function SelectedFiles({ files, onChange, onError, disabled = false }: Props) {
   const pages = files.length > 1 || isImage(files[0].kind);
   const [preview, setPreview] = useState<PreviewSource | null>(null);
 
@@ -36,12 +38,11 @@ export function SelectedFiles({ files, onChange, onError }: Props) {
     try {
       if (isImage(file.kind)) {
         // Photos: the preview flips through every page of the selection, starting at this one.
-        const photos = [...files];
         setPreview({
-          pageCount: photos.length,
+          pageCount: files.length,
           startPage: index,
-          title: (i) => photos[i].name,
-          loadPage: (i) => loadImageUrl(photos[i]),
+          title: (i) => files[i].name,
+          loadPage: (i) => loadImageUrl(files[i]),
         });
       } else if (file.kind === "pdf") {
         const pageCount = await pdfPageCount(file);
@@ -105,7 +106,7 @@ export function SelectedFiles({ files, onChange, onError }: Props) {
                     type="button"
                     className="button-icon"
                     onClick={() => move(index, index - 1)}
-                    disabled={index === 0}
+                    disabled={disabled || index === 0}
                     aria-label={`Monter la page ${index + 1}`}
                   >
                     ↑
@@ -114,7 +115,7 @@ export function SelectedFiles({ files, onChange, onError }: Props) {
                     type="button"
                     className="button-icon"
                     onClick={() => move(index, index + 1)}
-                    disabled={index === files.length - 1}
+                    disabled={disabled || index === files.length - 1}
                     aria-label={`Descendre la page ${index + 1}`}
                   >
                     ↓
@@ -125,6 +126,7 @@ export function SelectedFiles({ files, onChange, onError }: Props) {
                 type="button"
                 className="button-icon"
                 onClick={() => remove(index)}
+                disabled={disabled}
                 aria-label={`Retirer ${file.name}`}
               >
                 ✕

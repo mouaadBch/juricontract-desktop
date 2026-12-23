@@ -1,11 +1,30 @@
+mod docx;
 mod extract;
 mod file_info;
+mod ocr;
+mod ocr_layout;
+mod ocr_merge;
 mod pdf;
 mod pdf_layout;
+mod photo_prep;
 mod preview;
 
 use file_info::{FileInfo, SelectionError};
 use std::path::PathBuf;
+
+/// Where the files shipped with the app are looked for: its bundled resources and, in development
+/// builds only, src-tauri/<folder>/ where the `npm run fetch:*` scripts put them.
+fn resource_dirs(app: &tauri::AppHandle, folder: &str) -> Vec<PathBuf> {
+    use tauri::Manager;
+    let mut dirs = Vec::new();
+    if let Ok(resources) = app.path().resource_dir() {
+        dirs.push(resources.join(folder));
+    }
+    if cfg!(debug_assertions) {
+        dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(folder));
+    }
+    dirs
+}
 
 /// Called from React with `invoke("select_files", { current, picked })`:
 /// `current` is the paths already chosen, `picked` the ones just picked or dropped.
@@ -19,16 +38,18 @@ fn select_files(
     file_info::select(&to_paths(current), &to_paths(picked))
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        // Opens links in the user's browser (kept for later: "open on the website", help links).
+        // Opens a file in the computer's default app (used from Rust only, see preview).
         .plugin(tauri_plugin_opener::init())
         // The OS "open file" window.
         .plugin(tauri_plugin_dialog::init())
+        .manage(extract::ReadPhotos::default())
         .invoke_handler(tauri::generate_handler![
             select_files,
             extract::extract_text,
+            extract::photo_as_read,
+            extract::forget_photos,
             preview::read_image,
             preview::pdf_page_count,
             preview::render_pdf_page,

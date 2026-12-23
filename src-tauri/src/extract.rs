@@ -1,29 +1,60 @@
-//! Step 2 of the pipeline: the text of a contract, read directly from the file (no OCR).
-//! DOCX: the words stored in the Word file. Digital PDF: the text layer, through pdfium.
-//! Pages with no text layer (scans, photos) are marked `needs_ocr` for the OCR step.
+//! Step 2 of the pipeline: the text of a contract.
+//! DOCX: the words stored in the Word file (see docx). Digital PDF: the text layer (see pdf).
+//! Photos: read by OCR (see ocr). Scanned PDF pages, with no text layer, are only marked `needs_ocr`.
 
 use crate::file_info::{self, FileError, FileInfo, FileKind, SelectionError};
-use crate::pdf;
-use crate::pdf_layout;
-use quick_xml::events::Event;
+use crate::ocr::{self, PhotoView, Step};
+use crate::{docx, pdf, pdf_layout};
 use serde::Serialize;
-use std::fs::File;
-use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::ipc::{Channel, Response};
 use unicode_normalization::UnicodeNormalization;
 
 /// A page with fewer visible characters than this is treated as a scan (no usable text layer).
 const MIN_PAGE_CHARS: usize = 20;
-/// The Word text file (`word/document.xml`) is read up to this size, so a crafted file can't fill memory.
-const MAX_DOCX_XML_BYTES: u64 = 100 * 1024 * 1024;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExtractedPage {
     pub text: String,
-    /// True when the page has no usable text layer and must go through OCR.
+    /// True when the page has no usable text layer and must still go through OCR.
     pub needs_ocr: bool,
+    /// True when the photo is too small to be read reliably: a sharper one is worth asking for.
+    pub too_small: bool,
+    /// For a photo: how it was read, to show it to the user. Its text can contain reading mistakes.
+    pub photo: Option<PhotoView>,
 }
+
+impl ExtractedPage {
+    /// A page whose text is stored in the file, as opposed to read on a photo.
+    fn stored(raw: &str) -> Self {
+        let text = clean_text(raw);
+        let visible = text.chars().filter(|c| !c.is_whitespace()).count();
+        ExtractedPage {
+            text,
+            needs_ocr: visible < MIN_PAGE_CHARS,
+            too_small: false,
+            photo: None,
+        }
+    }
+}
+
+/// Sent to the window while photos are being read.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    /// The photo being read, from 0.
+    pub page: usize,
+    pub pages: usize,
+    #[serde(flatten)]
+    pub step: Step,
+}
+
+/// The pictures of the last contract read, one per page. They show a private contract, so they are
+/// only kept in memory, never written to disk, and dropped as soon as the selection changes.
+#[derive(Default)]
+pub struct ReadPhotos(Mutex<Vec<Option<Vec<u8>>>>);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -42,44 +73,107 @@ pub struct Extraction {
 }
 
 /// Reads the text of a selection (one PDF or DOCX, or photos). The set is checked again first.
-pub fn extract(paths: &[PathBuf], pdf_dirs: &[PathBuf]) -> Result<Extraction, SelectionError> {
+fn extract(
+    paths: &[PathBuf],
+    pdf_dirs: &[PathBuf],
+    ocr_dirs: &[PathBuf],
+    on_progress: &(dyn Fn(Progress) + Sync),
+) -> Result<Extraction, SelectionError> {
     let files = file_info::select(&[], paths)?;
     let mut pages = Vec::new();
-    for file in &files {
+    for (page, file) in files.iter().enumerate() {
         let path = Path::new(&file.path);
         match file.kind {
             FileKind::Docx => {
-                let text = clean_text(&docx_text(path).map_err(named(file))?);
-                let needs_ocr = visible_chars(&text) < MIN_PAGE_CHARS;
-                pages.push(ExtractedPage { text, needs_ocr });
+                let text = docx::text(path).map_err(named(file))?;
+                pages.push(ExtractedPage::stored(&text));
             }
             FileKind::Pdf => {
-                let pdfium = pdf::engine(pdf_dirs).map_err(named(file))?;
-                for raw in pdf::page_texts(pdfium, path).map_err(named(file))? {
-                    let text = clean_text(&raw);
-                    let needs_ocr = visible_chars(&text) < MIN_PAGE_CHARS;
-                    pages.push(ExtractedPage { text, needs_ocr });
-                }
+                let texts = pdf::engine(pdf_dirs)
+                    .and_then(|pdfium| pdf::page_texts(pdfium, path))
+                    .map_err(named(file))?;
+                pages.extend(texts.iter().map(|text| ExtractedPage::stored(text)));
             }
-            FileKind::Png | FileKind::Jpg | FileKind::Webp => pages.push(ExtractedPage {
-                text: String::new(),
-                needs_ocr: true,
-            }),
+            FileKind::Png | FileKind::Jpg | FileKind::Webp => {
+                let on_step = |step| {
+                    on_progress(Progress {
+                        page,
+                        pages: files.len(),
+                        step,
+                    })
+                };
+                let photo = ocr::read_photo(path, ocr_dirs, &on_step).map_err(named(file))?;
+                pages.push(ExtractedPage {
+                    text: clean_text(&photo.text),
+                    needs_ocr: false,
+                    too_small: photo.too_small,
+                    photo: Some(photo.view),
+                });
+            }
         }
     }
 
-    let direction = main_direction(pages.iter().map(|p| p.text.as_str()));
+    let letters = pages.iter().flat_map(|p| p.text.chars());
+    let (arabic, latin) = pdf_layout::count_letters(letters);
+    let direction = if arabic > latin {
+        Direction::Rtl
+    } else {
+        Direction::Ltr
+    };
     Ok(Extraction { pages, direction })
 }
 
-/// Called from React with `invoke("extract_text", { paths })`, the selection in reading order.
+/// Called from React with `invoke("extract_text", { paths, onProgress })`, the selection in reading
+/// order. `onProgress` is a Tauri channel: messages from Rust to the window while the command runs.
 #[tauri::command]
 pub async fn extract_text(
     app: tauri::AppHandle,
+    photos: tauri::State<'_, ReadPhotos>,
     paths: Vec<String>,
+    on_progress: Channel<Progress>,
 ) -> Result<Extraction, SelectionError> {
+    photos.replace(Vec::new());
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-    extract(&paths, &pdf::library_dirs(&app))
+    let pdf_dirs = crate::resource_dirs(&app, "pdfium");
+    let ocr_dirs = crate::resource_dirs(&app, "ocr");
+    // The reading goes on even if the window no longer listens.
+    let report = |progress| {
+        let _ = on_progress.send(progress);
+    };
+    let mut extraction = extract(&paths, &pdf_dirs, &ocr_dirs, &report)?;
+    let pictures = extraction.pages.iter_mut().map(|page| {
+        let photo = page.photo.as_mut()?;
+        Some(std::mem::take(&mut photo.picture))
+    });
+    photos.replace(pictures.collect());
+    Ok(extraction)
+}
+
+/// The picture the OCR read for a page (from 0), as a JPEG file in raw bytes.
+#[tauri::command]
+pub fn photo_as_read(
+    photos: tauri::State<'_, ReadPhotos>,
+    page: usize,
+) -> Result<Response, FileError> {
+    let photos = photos.0.lock().map_err(|_| FileError::Unreadable)?;
+    match photos.get(page) {
+        Some(Some(picture)) => Ok(Response::new(picture.clone())),
+        _ => Err(FileError::PageNotFound),
+    }
+}
+
+/// Drops the pictures of the last contract from memory.
+#[tauri::command]
+pub fn forget_photos(photos: tauri::State<'_, ReadPhotos>) {
+    photos.replace(Vec::new());
+}
+
+impl ReadPhotos {
+    fn replace(&self, pictures: Vec<Option<Vec<u8>>>) {
+        if let Ok(mut kept) = self.0.lock() {
+            *kept = pictures;
+        }
+    }
 }
 
 /// Turns a file error into a refusal that names the file.
@@ -90,99 +184,13 @@ fn named(file: &FileInfo) -> impl Fn(FileError) -> SelectionError + '_ {
     }
 }
 
-/// Reads the words of a DOCX in reading order: one line per paragraph, tabs and line breaks kept.
-/// Deleted text in tracked changes is stored as `w:delText`, so it is left out on its own.
-fn docx_text(path: &Path) -> Result<String, FileError> {
-    let file = File::open(path).map_err(|_| FileError::Unreadable)?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|_| FileError::InvalidType)?;
-    let entry = archive
-        .by_name("word/document.xml")
-        .map_err(|_| FileError::InvalidType)?;
-    if entry.size() > MAX_DOCX_XML_BYTES {
-        return Err(FileError::TooLarge);
-    }
-    let mut xml = quick_xml::Reader::from_reader(BufReader::new(entry.take(MAX_DOCX_XML_BYTES)));
-
-    let mut text = String::new();
-    let mut buf = Vec::new();
-    let mut in_run = false; // inside <w:r>, a run of text: tabs and breaks outside runs are layout settings
-    let mut in_t = false; // inside <w:t>, the actual words
-    let mut fallback_depth = 0; // inside <mc:Fallback>, a duplicate of text shown elsewhere
-
-    loop {
-        match xml
-            .read_event_into(&mut buf)
-            .map_err(|_| FileError::Unreadable)?
-        {
-            Event::Start(e) => match e.local_name().into_inner() {
-                "r" => in_run = true,
-                "t" => in_t = true,
-                "Fallback" => fallback_depth += 1,
-                name if in_run && fallback_depth == 0 => push_run_mark(&mut text, name),
-                _ => {}
-            },
-            Event::Empty(e) if in_run && fallback_depth == 0 => {
-                push_run_mark(&mut text, e.local_name().into_inner())
-            }
-            Event::End(e) => match e.local_name().into_inner() {
-                "r" => in_run = false,
-                "t" => in_t = false,
-                "p" if fallback_depth == 0 => text.push('\n'),
-                "Fallback" => fallback_depth -= 1,
-                _ => {}
-            },
-            Event::Text(e) if in_t && fallback_depth == 0 => {
-                text.push_str(&e);
-            }
-            Event::GeneralRef(r) if in_t && fallback_depth == 0 => {
-                if let Some(c) = resolve_entity(&r) {
-                    text.push(c);
-                }
-            }
-            Event::Eof => break,
-            _ => {}
-        }
-        buf.clear();
-    }
-    Ok(text)
-}
-
-/// Characters Word stores as tags inside a run of text.
-fn push_run_mark(text: &mut String, name: &str) {
-    match name {
-        "tab" => text.push('\t'),
-        "br" | "cr" => text.push('\n'),
-        "noBreakHyphen" => text.push('-'),
-        _ => {}
-    }
-}
-
-/// `&amp;`, `&#1575;` and the like, which the XML reader hands over separately from the text.
-fn resolve_entity(r: &str) -> Option<char> {
-    match r {
-        "amp" => Some('&'),
-        "lt" => Some('<'),
-        "gt" => Some('>'),
-        "quot" => Some('"'),
-        "apos" => Some('\''),
-        _ => {
-            let name = r.strip_prefix('#')?;
-            let code = match name.strip_prefix('x') {
-                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
-                None => name.parse().ok()?,
-            };
-            char::from_u32(code)
-        }
-    }
-}
-
 /// Makes extracted text consistent for display and for the anonymization step:
 /// 1. Line ends become `\n`; control characters and pdfium's non-characters are removed.
 /// 2. Arabic "presentation forms" (the shaped letters some PDFs store, U+FB50–U+FDFF, U+FE70–U+FEFF)
 ///    and Latin ligatures like "ﬁ" become normal letters. Other characters are left as they are,
 ///    so "m²" stays "m²".
 /// 3. Spaces at the end of lines and runs of more than one empty line are removed.
-pub fn clean_text(raw: &str) -> String {
+fn clean_text(raw: &str) -> String {
     let mut normal = String::with_capacity(raw.len());
     for c in raw.replace("\r\n", "\n").replace('\r', "\n").chars() {
         match c {
@@ -213,29 +221,10 @@ pub fn clean_text(raw: &str) -> String {
     out.trim_end().to_string()
 }
 
-fn visible_chars(text: &str) -> usize {
-    text.chars().filter(|c| !c.is_whitespace()).count()
-}
-
-fn main_direction<'a>(texts: impl Iterator<Item = &'a str>) -> Direction {
-    let (mut arabic, mut latin) = (0usize, 0usize);
-    for c in texts.flat_map(str::chars) {
-        if pdf_layout::is_rtl(c) {
-            arabic += 1;
-        } else if c.is_alphabetic() {
-            latin += 1;
-        }
-    }
-    if arabic > latin {
-        Direction::Rtl
-    } else {
-        Direction::Ltr
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ocr::Cleaning;
 
     fn fixture(name: &str) -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -243,8 +232,17 @@ mod tests {
             .join(name)
     }
 
-    fn pdf_dirs() -> Vec<PathBuf> {
-        vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium")]
+    /// Reads one file with the library and models fetched into src-tauri/ by `npm run fetch:*`.
+    fn read(
+        path: PathBuf,
+        on_progress: &(dyn Fn(Progress) + Sync),
+    ) -> Result<Extraction, SelectionError> {
+        let dirs = |folder: &str| [PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(folder)];
+        extract(&[path], &dirs("pdfium"), &dirs("ocr"), on_progress)
+    }
+
+    fn read_fixture(name: &str) -> Extraction {
+        read(fixture(name), &|_| {}).unwrap()
     }
 
     fn all_text(extraction: &Extraction) -> String {
@@ -258,7 +256,7 @@ mod tests {
 
     #[test]
     fn reads_a_french_docx() {
-        let result = extract(&[fixture("contract-fr.docx")], &pdf_dirs()).unwrap();
+        let result = read_fixture("contract-fr.docx");
         let text = all_text(&result);
         assert_eq!(result.pages.len(), 1);
         assert!(!result.pages[0].needs_ocr);
@@ -270,7 +268,7 @@ mod tests {
 
     #[test]
     fn reads_an_arabic_docx() {
-        let result = extract(&[fixture("contract-ar.docx")], &pdf_dirs()).unwrap();
+        let result = read_fixture("contract-ar.docx");
         let text = all_text(&result);
         assert_eq!(result.direction, Direction::Rtl);
         assert!(text.starts_with("عقد كراء محل معد للسكنى\n"));
@@ -281,8 +279,8 @@ mod tests {
     /// The PDFs were exported from the DOCX files, so both must give the same text. Word keeps
     /// invisible direction marks (U+200E) that the PDF doesn't; they are ignored in the comparison.
     fn same_as_docx(name: &str) -> Extraction {
-        let from_pdf = extract(&[fixture(&format!("{name}.pdf"))], &pdf_dirs()).unwrap();
-        let from_docx = extract(&[fixture(&format!("{name}.docx"))], &pdf_dirs()).unwrap();
+        let from_pdf = read_fixture(&format!("{name}.pdf"));
+        let from_docx = read_fixture(&format!("{name}.docx"));
         assert_eq!(
             all_text(&from_pdf),
             all_text(&from_docx).replace('\u{200E}', "")
@@ -308,27 +306,120 @@ mod tests {
         assert!(text.contains("«المكري»"));
     }
 
-    /// Prints what the app shows for each fixture: `cargo test print_fixtures -- --ignored --nocapture`.
+    /// Prints what the app reads in every fixture, or in the files named in JURI_PRINT:
+    /// `JURI_PRINT="a.pdf:b.docx" cargo test print_files -- --ignored --nocapture`.
     #[test]
     #[ignore]
-    fn print_fixtures() {
-        for name in [
-            "contract-fr.pdf",
-            "contract-ar.pdf",
-            "contract-fr.docx",
-            "contract-ar.docx",
-        ] {
-            let result = extract(&[fixture(name)], &pdf_dirs()).unwrap();
-            println!(
-                "===== {name} ({:?})\n{}\n",
-                result.direction,
-                all_text(&result)
-            );
+    fn print_files() {
+        let paths: Vec<PathBuf> = match std::env::var("JURI_PRINT") {
+            Ok(list) => list.split(':').map(PathBuf::from).collect(),
+            Err(_) => std::fs::read_dir(fixture(""))
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect(),
+        };
+        for path in paths {
+            println!("===== {}", path.display());
+            match read(path, &|_| {}) {
+                Ok(result) => println!("{}\n", all_text(&result)),
+                Err(error) => println!("ERROR {error:?}\n"),
+            }
+        }
+    }
+
+    /// The photo fixtures are tilted, shaded and noisy pictures of the contracts of the same name.
+    #[test]
+    fn reads_an_arabic_photo() {
+        let result = read_fixture("contract-ar-photo.jpg");
+        assert_eq!(result.direction, Direction::Rtl);
+        assert!(result.pages[0].photo.is_some() && !result.pages[0].needs_ocr);
+        assert_keeps(
+            &result.pages[0].text,
+            &[
+                "كريم الفاسي",
+                "سلمى بنعلي",
+                "AB123456",
+                "6 00 11 22 33",
+                "67.12",
+                "15 يناير 2026",
+                "CD654321",
+            ],
+        );
+        assert!(!result.pages[0].too_small);
+    }
+
+    /// The size of a screenshot: most of it reads well, but the user is told to expect mistakes.
+    #[test]
+    fn reads_a_small_image_and_says_so() {
+        let result = read_fixture("contract-ar-small.png");
+        assert!(result.pages[0].too_small);
+        // A screenshot is read as it is: flattening would harm it.
+        let photo = result.pages[0].photo.as_ref().unwrap();
+        assert_eq!(photo.cleaning, Cleaning::None);
+        assert_keeps(
+            &result.pages[0].text,
+            &["كريم الفاسي", "AB123456", "6 00 11 22 33", "15 يناير 2026"],
+        );
+    }
+
+    /// Folded and curved paper, half in the shade: only readable once flattened and cleaned.
+    /// The second CIN and the law's number sit right in the fold and are still misread.
+    #[test]
+    fn reads_a_curved_photo_once_cleaned() {
+        let steps = Mutex::new(Vec::new());
+        let result = read(fixture("contract-ar-curved.jpg"), &|progress| {
+            steps.lock().unwrap().push(progress.step)
+        })
+        .unwrap();
+        assert_keeps(
+            &result.pages[0].text,
+            &[
+                "كريم الفاسي",
+                "سلمى بنعلي",
+                "AB123456",
+                "4500,00",
+                "15 يناير 2026",
+            ],
+        );
+        let photo = result.pages[0].photo.as_ref().unwrap();
+        assert_eq!(photo.cleaning, Cleaning::FlatAndLight);
+        assert!(photo.picture.starts_with(&[0xFF, 0xD8]) && photo.lines.len() >= 10);
+
+        let steps = steps.into_inner().unwrap();
+        assert_eq!(steps[..2], [Step::Prepare, Step::Find]);
+        assert!(
+            steps
+                .iter()
+                .any(|s| matches!(s, Step::Read { done, total } if done == total))
+        );
+    }
+
+    /// This one is stored sideways, with the note phones add to say how to turn it.
+    #[test]
+    fn reads_a_french_photo_taken_sideways() {
+        let result = read_fixture("contract-fr-photo.jpg");
+        assert_eq!(result.direction, Direction::Ltr);
+        assert_keeps(
+            &result.pages[0].text,
+            &[
+                "Karim El Fassi",
+                "Salma Benali",
+                "AB123456",
+                "CD654321",
+                "+212 6 00 11 22 33",
+                "011 780 0000123456789012 34",
+            ],
+        );
+    }
+
+    fn assert_keeps(text: &str, items: &[&str]) {
+        for item in items {
+            assert!(text.contains(item), "missing {item} in:\n{text}");
         }
     }
 
     #[test]
-    fn photos_wait_for_ocr() {
+    fn refuses_a_damaged_photo() {
         let dir = std::env::temp_dir().join(format!("juricontrat-ext-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let photo = dir.join("page.png");
@@ -336,10 +427,9 @@ mod tests {
         png.resize(200, 0);
         std::fs::write(&photo, png).unwrap();
 
-        let result = extract(&[photo], &pdf_dirs()).unwrap();
-        assert_eq!(result.pages.len(), 1);
-        assert!(result.pages[0].needs_ocr);
-        assert_eq!(result.pages[0].text, "");
+        let refused = read(photo, &|_| {}).unwrap_err();
+        assert_eq!(refused.code, FileError::Unreadable);
+        assert_eq!(refused.file_name.as_deref(), Some("page.png"));
     }
 
     #[test]
@@ -347,13 +437,5 @@ mod tests {
         // "ﻛﺮﻳﻢ" written with shaped letters, a Latin "ﬁ" ligature, Windows line ends, extra blank lines.
         let raw = "\u{FEDB}\u{FEAE}\u{FEF3}\u{FEE2}  \r\n\r\n\r\n\u{FB01}n du contrat\u{2}\r\nm²";
         assert_eq!(clean_text(raw), "كريم\n\nfin du contrat\nm²");
-    }
-
-    #[test]
-    fn docx_entities_resolve() {
-        assert_eq!(resolve_entity("amp"), Some('&'));
-        assert_eq!(resolve_entity("#1603"), Some('ك'));
-        assert_eq!(resolve_entity("#x643"), Some('ك'));
-        assert_eq!(resolve_entity("nbsp"), None);
     }
 }

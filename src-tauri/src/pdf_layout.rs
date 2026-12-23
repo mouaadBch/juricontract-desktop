@@ -24,7 +24,7 @@ pub struct Glyph {
 }
 
 impl Glyph {
-    pub fn center(&self) -> f32 {
+    fn center(&self) -> f32 {
         (self.left + self.right) / 2.0
     }
 }
@@ -46,12 +46,13 @@ const SHORT_LINE: f32 = 0.85;
 /// A line gap this many times the usual one starts a new paragraph.
 const PARAGRAPH_GAP: f32 = 1.35;
 
-struct Line {
-    text: String,
-    left: f32,
-    right: f32,
-    baseline: f32,
-    size: f32,
+/// A line put in reading order, with its place on the page.
+pub struct Line {
+    pub text: String,
+    pub left: f32,
+    pub right: f32,
+    pub baseline: f32,
+    pub size: f32,
 }
 
 /// The text of a page: one line per paragraph, in reading order.
@@ -62,7 +63,7 @@ pub fn page_text(glyphs: Vec<Glyph>) -> String {
         .into_iter()
         .filter_map(|line| order_line(line, page_rtl))
         .collect();
-    join_paragraphs(&lines)
+    join_paragraphs(&lines, |a, b| (a - b).abs() <= 1.0)
 }
 
 /// Groups characters into lines, from the top of the page down.
@@ -99,6 +100,19 @@ pub fn is_rtl(c: char) -> bool {
         | '\u{FE70}'..='\u{FEFF}')
 }
 
+/// How many right-to-left and left-to-right letters. Digits don't count.
+pub fn count_letters(chars: impl Iterator<Item = char>) -> (usize, usize) {
+    let (mut rtl, mut ltr) = (0, 0);
+    for c in chars {
+        if is_rtl(c) {
+            rtl += 1;
+        } else if c.is_alphabetic() {
+            ltr += 1;
+        }
+    }
+    (rtl, ltr)
+}
+
 /// Left-to-right letters and every kind of digit.
 fn is_ltr(c: char) -> bool {
     c.is_alphanumeric() && !is_rtl(c)
@@ -126,15 +140,10 @@ fn mirror(c: char) -> char {
     }
 }
 
-/// Puts one line's characters in reading order and adds the spaces the PDF left out.
 /// Whether the letters are mostly Arabic; `None` when it is a tie. Digits don't count: a long number
 /// in an Arabic sentence must not make it read left to right.
 fn letters_lean_rtl(glyphs: &[Glyph]) -> Option<bool> {
-    let rtl = glyphs.iter().filter(|g| is_rtl(g.c)).count();
-    let ltr = glyphs
-        .iter()
-        .filter(|g| is_ltr(g.c) && !g.c.is_numeric())
-        .count();
+    let (rtl, ltr) = count_letters(glyphs.iter().map(|g| g.c));
     (rtl != ltr).then_some(rtl > ltr)
 }
 
@@ -162,6 +171,7 @@ fn drop_doubles(glyphs: &mut Vec<Glyph>) {
     glyphs.retain(|_| flags.next().unwrap_or(true));
 }
 
+/// Puts one line's characters in reading order and adds the spaces the PDF left out.
 fn order_line(mut glyphs: Vec<Glyph>, page_rtl: bool) -> Option<Line> {
     // Some PDFs put zero-width "spaces" inside words; a real space has a width.
     glyphs.retain(|g| !g.c.is_whitespace() || g.right - g.left >= MIN_SPACE_WIDTH * g.size);
@@ -268,8 +278,8 @@ fn reverse_embedded_runs(chars: &mut [char], rtl: bool) {
 }
 
 /// Joins wrapped lines into paragraphs. A paragraph ends at a short line, a larger gap than usual,
-/// or a change of font size (a heading).
-fn join_paragraphs(lines: &[Line]) -> String {
+/// or a change of font size (a heading), as judged by `same_size`.
+pub fn join_paragraphs(lines: &[Line], same_size: impl Fn(f32, f32) -> bool) -> String {
     let Some(first) = lines.first() else {
         return String::new();
     };
@@ -290,7 +300,7 @@ fn join_paragraphs(lines: &[Line]) -> String {
         let (prev, line) = (&pair[0], &pair[1]);
         let short = prev.right - prev.left < SHORT_LINE * block_width;
         let far = prev.baseline - line.baseline > PARAGRAPH_GAP * usual_gap;
-        let new_size = (prev.size - line.size).abs() > 1.0;
+        let new_size = !same_size(prev.size, line.size);
         if short || far || new_size {
             out.push('\n');
         } else if !out.ends_with('-') {

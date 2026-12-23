@@ -1,0 +1,4 @@
+[env]
+# tesseract-rs downloads language models at build time (English and Turkish unless told otherwise).
+# The app uses its own copies from src-tauri/ocr/, so keep that to one small file.
+TESSERACT_RS_TESSDATA_LANGUAGES = "fra"
