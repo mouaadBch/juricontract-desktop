@@ -1,6 +1,5 @@
 import { CircleAlert, ShieldCheck } from "lucide-react";
 import { useState } from "react";
-import logo from "./assets/logo.png";
 import { ExtractedText } from "./components/ExtractedText";
 import { FileDrop } from "./components/FileDrop";
 import { LiveReading } from "./components/LiveReading";
@@ -62,7 +61,7 @@ function App() {
     <>
       <div className="backdrop" aria-hidden="true" />
       <header className="app-header">
-        <img src={logo} className="app-logo" alt="" />
+        <span className="app-logo" aria-hidden="true" />
         <span className="app-name">JuriContrat</span>
         <span className="offline" title="Vos fichiers ne quittent pas cet ordinateur.">
           <ShieldCheck className="icon" size={16} aria-hidden="true" />
