@@ -1,0 +1,53 @@
+# GitHub is often short of Mac computers: it cancels a job that got none after 15 minutes, before its
+# first step (actions/runner-images issue 15291). This asks again, until the job gets one.
+# A job that started and failed, or that someone cancelled, is left alone.
+name: Retry jobs that got no computer
+
+on:
+  workflow_run:
+    workflows: [Build installers]
+    types: [completed]
+
+concurrency:
+  group: retry-${{ github.event.workflow_run.id }}
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    if: ${{ github.event.workflow_run.conclusion != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+      REPO: repos/${{ github.repository }}
+      MAX_ATTEMPTS: 20
+      PAUSE: 60
+    steps:
+      - name: Ask again
+        run: |
+          # Prints the first job of the run that never got a computer.
+          job_without_computer() {
+            for job in $(gh api "$RUN/jobs" --jq '.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .id'); do
+              if gh api "$REPO/check-runs/$job/annotations" --jq '.[].message' | grep -q 'was not acquired by Runner'; then
+                echo "$job"
+                return
+              fi
+            done
+          }
+
+          while job=$(job_without_computer); [ -n "$job" ]; do
+            attempt=$(gh api "$RUN" --jq .run_attempt)
+            if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+              echo "::warning::Still no computer after $attempt attempts."
+              exit 0
+            fi
+            echo "Attempt $attempt got no computer: asking again."
+            gh api -X POST "$REPO/actions/jobs/$job/rerun" --silent
+            sleep "$PAUSE"
+            until [ "$(gh api "$RUN" --jq .status)" = completed ]; do sleep "$PAUSE"; done
+          done
+          echo "Nothing left to ask again."

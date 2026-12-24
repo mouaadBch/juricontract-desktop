@@ -1,0 +1,45 @@
+# Builds the Mac version on codemagic.io, for when GitHub has no Mac computer free (see
+# .github/workflows/build.yml, which builds all three systems the same way).
+# Started by hand only: the free plan gives 250 Mac minutes per month.
+workflows:
+  mac:
+    name: Mac version
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: 26.6
+      node: 22
+      vars:
+        CARGO_TERM_COLOR: never
+        # Keep it equal to minimumSystemVersion in src-tauri/tauri.conf.json.
+        MACOSX_DEPLOYMENT_TARGET: "13.4"
+    scripts:
+      - name: Install Rust and CMake
+        script: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          command -v cmake || brew install cmake
+      - name: Install packages and models
+        script: |
+          set -e
+          npm ci
+          npm run fetch:pdfium
+          npm run fetch:ocr
+          npm run fetch:pii
+      - name: Test
+        # The installer is built even when a test fails: it helps to see what is wrong.
+        ignore_failure: true
+        script: |
+          #!/usr/bin/env bash
+          set -eo pipefail
+          source "$HOME/.cargo/env"
+          cargo test --manifest-path src-tauri/Cargo.toml --lib 2>&1 | tee tests.log
+      - name: Build the installer
+        script: |
+          #!/usr/bin/env bash
+          set -eo pipefail
+          source "$HOME/.cargo/env"
+          CI=true npm run tauri build -- --bundles dmg 2>&1 | tee build.log
+    artifacts:
+      - src-tauri/target/release/bundle/dmg/*.dmg
+      - tests.log
+      - build.log
