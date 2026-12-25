@@ -16,6 +16,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 tauri-plugin-dialog = "2"
 pdfium-render = { version = "0.9.8", default-features = false, features = ["pdfium_8179", "image_latest", "thread_safe"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
@@ -26,6 +27,7 @@ oar-ocr = "=0.12.0"
 tesseract-rs = "=0.6.1"
 newmean-pii = "=1.7.3"
 regex = "1"
+rusqlite = { version = "0.44", features = ["bundled"] }
 
 # Reading photos goes through every pixel: without this, `tauri dev` is several times slower.
 [profile.dev.package.juricontrat-desktop]

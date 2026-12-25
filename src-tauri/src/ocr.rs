@@ -282,6 +282,8 @@ pub struct ReadLine {
     pub corners: Corners,
     pub trust: Trust,
     pub text: String,
+    /// The doubtful words of the line, for the user to compare with the photo.
+    pub doubts: Vec<String>,
 }
 
 /// The picture that was read (the photo once cleaned), and the lines found on it.
@@ -398,19 +400,26 @@ fn worth(lines: &[Vec<Word>]) -> f32 {
         .sum()
 }
 
-/// Dots and dashes are often marks on the paper: a doubtful one says nothing about the line.
-fn trust(words: &[Word]) -> Trust {
+/// How well a line was read, and its doubtful words. Dots and dashes are often marks on the paper: a
+/// doubtful one says nothing about the line.
+fn trust(words: &[Word]) -> (Trust, Vec<String>) {
     let mut real = words
         .iter()
         .filter(|w| w.text.chars().any(char::is_alphanumeric))
         .peekable();
     if real.peek().is_none() {
-        Trust::Unread
-    } else if real.any(|w| w.score < ocr_merge::POOR) {
-        Trust::Check
-    } else {
-        Trust::Good
+        return (Trust::Unread, Vec::new());
     }
+    let doubts: Vec<String> = real
+        .filter(|w| w.score < ocr_merge::POOR)
+        .map(|w| w.text.clone())
+        .collect();
+    let trust = if doubts.is_empty() {
+        Trust::Good
+    } else {
+        Trust::Check
+    };
+    (trust, doubts)
 }
 
 fn photo_text(version: Version, words: Vec<Vec<Word>>, picture: Picture) -> PhotoText {
@@ -421,9 +430,11 @@ fn photo_text(version: Version, words: Vec<Vec<Word>>, picture: Picture) -> Phot
         .iter()
         .zip(&words)
         .map(|(line, words)| {
+            let (trust, doubts) = trust(words);
             Some(ReadLine {
                 corners: picture.corners(line),
-                trust: trust(words),
+                trust,
+                doubts,
                 text: ocr_layout::line_text(words.clone()),
             })
         })
@@ -590,4 +601,22 @@ fn sample(photo: &GrayImage, x: f32, y: f32) -> u8 {
     let top = pixel(x0, y0) * (1.0 - fx) + pixel(x0 + 1.0, y0) * fx;
     let bottom = pixel(x0, y0 + 1.0) * (1.0 - fx) + pixel(x0 + 1.0, y0 + 1.0) * fx;
     (top * (1.0 - fy) + bottom * fy).round() as u8
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_the_doubtful_words_of_a_line() {
+        let word = |text: &str, score| Word {
+            text: text.into(),
+            left: 0.0,
+            score,
+        };
+        let line = [word("Loyer", 100.0), word("9500", 1.0), word("--", 1.0)];
+        assert_eq!(trust(&line), (Trust::Check, vec!["9500".to_string()]));
+        assert_eq!(trust(&line[..1]), (Trust::Good, vec![]));
+        assert_eq!(trust(&line[2..]), (Trust::Unread, vec![]));
+    }
 }

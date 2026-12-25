@@ -1,5 +1,5 @@
-import { Check, ShieldCheck } from "lucide-react";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { Check } from "lucide-react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { loadPhotoAsRead, type LivePage } from "../lib/extraction";
 import { loadPageUrl, type FileInfo } from "../lib/fileInfo";
 import { turn } from "../lib/turn";
@@ -10,6 +10,9 @@ type Props = {
   files: FileInfo[];
   /** Null until the first message, and for stored text (DOCX, digital PDF), which sends none. */
   live: LivePage | null;
+  /** Everything is read: the personal data is being hidden. */
+  masking: boolean;
+  notice: ReactNode;
 };
 
 /** How long the original is presented, then covered by the clean picture, and the frames appear (milliseconds). */
@@ -21,51 +24,63 @@ const NEXT_PAGES = 0.4;
 /** Width of a page in the strip of pages, in pixels, drawn at twice its size for sharp screens. */
 const THUMB_WIDTH = 88;
 
-const PRIVATE_NOTE = (
-  <p className="live-private">
-    <ShieldCheck className="icon" size={16} aria-hidden="true" />
-    Tout se passe sur cet ordinateur, sans internet.
-  </p>
-);
-
 /**
  * Shows the user what happens to their picture while it is read. Each stage starts when Rust has
  * really done the work, and the animations never hold the reading back: it goes on behind them.
  */
-export function LiveReading({ files, live }: Props) {
+export function LiveReading({ files, live, masking, notice }: Props) {
   const [thumbs, setThumbs] = useState<Record<number, string>>({});
   const [firstPage, setFirstPage] = useState<number | null>(null);
+  /** The stage on screen for the page being read. */
+  const [stage, setStage] = useState(0);
   if (live && firstPage === null) setFirstPage(live.page);
 
-  const section = useRef<HTMLElement>(null);
-  const started = live !== null;
-  useEffect(() => {
-    if (started) section.current?.scrollIntoView({ block: "start" });
-  }, [started]);
+  const page = live?.page ?? 0;
+  const pages = live?.pages ?? 1;
+  const inPage = live && live.total > 0 ? live.done / live.total : 0;
+  const share = masking ? 1 : (page + inPage) / pages;
+  const name = files.length > 1 ? files[page].name : files[0].name;
 
-  if (!live) {
-    return (
-      <section className="live is-simple card" role="status">
-        <p className="live-title">Lecture du document…</p>
-        <progress className="live-bar" aria-label="Lecture du document" />
-        {PRIVATE_NOTE}
-      </section>
-    );
-  }
-
-  const { page, pages } = live;
   return (
-    <section ref={section} className={pages > 1 ? "live has-pages" : "live"} aria-label="Lecture en cours">
-      {pages > 1 && <PageStrip page={page} pages={pages} thumbs={thumbs} />}
-      <PageShow
-        key={page}
-        files={files}
-        live={live}
-        pace={page === (firstPage ?? page) ? 1 : NEXT_PAGES}
-        onPicture={(picture) => setThumbs((now) => ({ ...now, [page]: thumbnail(picture) }))}
-      />
-      {PRIVATE_NOTE}
-    </section>
+    <>
+      <header className="bar">
+        <div className="bar-title">
+          <h1 role="status">{masking ? "Masquage des données personnelles" : "Lecture du contrat"}</h1>
+          <p>
+            <bdi>{name}</bdi>
+            {pages > 1 && `, page ${page + 1} sur ${pages}`}
+          </p>
+        </div>
+        {live && <ReadingSteps current={masking ? 3 : Math.max(0, stage - 1)} />}
+      </header>
+      {live ? (
+        <div className="progress" role="progressbar" aria-label="Lecture" aria-valuenow={Math.round(100 * share)}>
+          <span style={{ width: `${100 * share}%` }} />
+        </div>
+      ) : (
+        <div className="progress is-unknown" role="progressbar" aria-label="Lecture">
+          <span />
+        </div>
+      )}
+      <main className={pages > 1 ? "desk live has-pages" : "desk live"}>
+        {notice}
+        {live ? (
+          <>
+            {pages > 1 && <PageStrip page={page} pages={pages} thumbs={thumbs} />}
+            <PageShow
+              key={page}
+              files={files}
+              live={live}
+              pace={page === (firstPage ?? page) ? 1 : NEXT_PAGES}
+              onStage={setStage}
+              onPicture={(picture) => setThumbs((now) => ({ ...now, [page]: thumbnail(picture) }))}
+            />
+          </>
+        ) : (
+          <p className="live-simple">Tout se passe sur cet ordinateur, sans internet.</p>
+        )}
+      </main>
+    </>
   );
 }
 
@@ -74,12 +89,14 @@ type PageShowProps = {
   live: LivePage;
   /** 1 for the full show, less for a shorter one. */
   pace: number;
+  /** 0 the picture as it was given, 1 being cleaned, 2 its lines being found, 3 being read. */
+  onStage: (stage: number) => void;
   /** Called with the clean picture once it is on screen. */
   onPicture: (picture: HTMLImageElement) => void;
 };
 
-function PageShow({ files, live, pace, onPicture }: PageShowProps) {
-  const { page, picture, lines, done, total } = live;
+function PageShow({ files, live, pace, onStage, onPicture }: PageShowProps) {
+  const { page, picture, lines } = live;
   const original = useImageUrl(() => loadPageUrl(files, page), `original-${page}`);
   const clean = useImageUrl(picture ? () => loadPhotoAsRead(page) : null, `clean-${page}`);
   const [originalRatio, setOriginalRatio] = useState<number | null>(null);
@@ -92,25 +109,12 @@ function PageShow({ files, live, pace, onPicture }: PageShowProps) {
   const framed = useAfter(revealed && lines !== null, FRAMES_MS * pace);
   const stage = framed ? 3 : revealed ? 2 : presented || cleanShown ? 1 : 0;
 
-  const read = lines?.filter((l) => l.text !== null).length ?? 0;
-  const [title, detail] = [
-    ["Votre image", files[page]?.name ?? files[0].name],
-    ["Nettoyage de l'image", wipes ? "ombres atténuées, page remise à plat" : "à la recherche d'ombres et de plis"],
-    ["Recherche des lignes", lines ? `${lines.length} trouvées` : "où se trouve le texte sur la page"],
-    ["Lecture du texte", `${read} lignes sur ${lines?.length ?? 0}, en arabe et en français`],
-  ][stage];
+  useEffect(() => onStage(stage), [stage, onStage]);
 
   const ratio = picture ? picture.width / picture.height : (originalRatio ?? 1 / Math.SQRT2);
 
   return (
     <>
-      <ReadingSteps current={stage} share={stage === 3 && total > 0 ? done / total : null} />
-      <p className="live-title">
-        <span role="status">{title}</span>
-        <span className="live-detail" dir="auto">
-          {detail}
-        </span>
-      </p>
       <div className={stage === 3 ? "live-work is-open" : "live-work"}>
         <div className="live-page" style={{ "--ratio": ratio, "--reveal": `${REVEAL_MS * pace}ms` } as CSSProperties}>
           {original.url && (
@@ -180,8 +184,8 @@ function PageStrip({ page, pages, thumbs }: { page: number; pages: number; thumb
     current.current?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [page]);
   return (
-    <div className="pages">
-      <p className="pages-count" role="status">
+    <div className="strip">
+      <p className="strip-count" role="status">
         Page {page + 1} sur {pages}
       </p>
       <ol>

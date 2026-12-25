@@ -44,15 +44,13 @@ pub fn engine(candidate_dirs: &[PathBuf]) -> Result<&'static Pdfium, FileError> 
         .ok_or(FileError::PdfEngineMissing)
 }
 
-pub fn page_count(pdfium: &Pdfium, path: &Path) -> Result<u16, FileError> {
-    let document = open(pdfium, path)?;
+pub fn page_count(document: &PdfDocument) -> u16 {
     // pdfium counts pages as i32; a real document never has more than u16::MAX pages.
-    Ok(u16::try_from(document.pages().len()).unwrap_or(0))
+    u16::try_from(document.pages().len()).unwrap_or(0)
 }
 
 /// Draws one page (0-based index) as a PNG image.
-pub fn render_page_png(pdfium: &Pdfium, path: &Path, index: u16) -> Result<Vec<u8>, FileError> {
-    let document = open(pdfium, path)?;
+pub fn render_page_png(document: &PdfDocument, index: u16) -> Result<Vec<u8>, FileError> {
     let page = document
         .pages()
         .get(index.into())
@@ -142,12 +140,23 @@ fn page_glyphs(page: &PdfPage) -> Vec<Glyph> {
 }
 
 pub fn open<'a>(pdfium: &'a Pdfium, path: &Path) -> Result<PdfDocument<'a>, FileError> {
-    pdfium.load_pdf_from_file(path, None).map_err(|e| match e {
+    pdfium.load_pdf_from_file(path, None).map_err(refusal)
+}
+
+/// The same for a PDF kept in the database.
+pub fn open_content(pdfium: &Pdfium, content: Vec<u8>) -> Result<PdfDocument<'_>, FileError> {
+    pdfium
+        .load_pdf_from_byte_vec(content, None)
+        .map_err(refusal)
+}
+
+fn refusal(error: PdfiumError) -> FileError {
+    match error {
         PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => {
             FileError::PasswordProtected
         }
         _ => FileError::Unreadable,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -180,15 +189,19 @@ mod tests {
         let pdfium = test_engine();
         let path = two_page_pdf();
 
-        assert_eq!(page_count(pdfium, &path).unwrap(), 2);
+        let document = open(pdfium, &path).unwrap();
+        assert_eq!(page_count(&document), 2);
 
-        let png = render_page_png(pdfium, &path, 1).unwrap();
+        let png = render_page_png(&document, 1).unwrap();
+        // The same page of the same file, kept in the database.
+        let saved = open_content(pdfium, std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(render_page_png(&saved, 1).unwrap(), png);
         assert!(png.starts_with(&[0x89, b'P', b'N', b'G']));
         let size = image::load_from_memory(&png).unwrap();
         assert_eq!(size.width(), PREVIEW_WIDTH as u32);
 
         assert_eq!(
-            render_page_png(pdfium, &path, 2).unwrap_err(),
+            render_page_png(&document, 2).unwrap_err(),
             FileError::PageNotFound
         );
     }
@@ -201,7 +214,7 @@ mod tests {
         let path = dir.join("broken.pdf");
         std::fs::write(&path, b"%PDF-1.7\nnot really a pdf").unwrap();
         assert_eq!(
-            page_count(pdfium, &path).unwrap_err(),
+            open(pdfium, &path).map(|_| ()).unwrap_err(),
             FileError::Unreadable
         );
     }

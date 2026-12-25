@@ -3,10 +3,11 @@
 //! text itself can be edited. What the user types is checked for personal data like the rest.
 
 use crate::anonymize::{self, to_spans};
+use crate::db::StoreError;
 use crate::file_info::FileError;
 use crate::moroccan_rules::Found;
-use newmean_pii::{Label, Span, Vault, redact_with_vault, vault_tags};
-use serde::Serialize;
+use newmean_pii::{Label, Span, Vault, VaultEntry, redact_with_vault, vault_tags};
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -24,7 +25,69 @@ pub struct Masked {
     shown: HashSet<String>,
 }
 
+/// A `Masked` as it is saved, in JSON: the contracts already saved must stay readable, so a new field
+/// needs a default (`#[serde(default)]`) and no field changes its name or its meaning.
+#[derive(Serialize, Deserialize)]
+struct SavedMasked {
+    originals: Vec<String>,
+    pages: Vec<String>,
+    /// Start, end and label of each hidden value of each page.
+    hidden: Vec<Vec<(usize, usize, String)>>,
+    /// Placeholder, label and real value.
+    values: Vec<(String, String, String)>,
+    shown: Vec<String>,
+}
+
 impl Masked {
+    /// To be saved with the contract, real values included.
+    pub fn to_json(&self) -> Result<String, StoreError> {
+        let place = |s: &Span| (s.start, s.end, s.label.as_str().to_string());
+        let entries = self.vault.entries().iter().cloned();
+        let saved = SavedMasked {
+            originals: self.originals.to_vec(),
+            pages: self.pages.clone(),
+            hidden: (self.spans.iter())
+                .map(|spans| spans.iter().map(place).collect())
+                .collect(),
+            values: entries.map(|e| (e.tag, e.label, e.value)).collect(),
+            shown: self.shown.iter().cloned().collect(),
+        };
+        serde_json::to_string(&saved).map_err(|_| StoreError::Unavailable)
+    }
+
+    pub fn from_json(json: &str) -> Result<Masked, StoreError> {
+        Self::read_json(json).ok_or(StoreError::Unavailable)
+    }
+
+    fn read_json(json: &str) -> Option<Masked> {
+        let saved: SavedMasked = serde_json::from_str(json).ok()?;
+        let count = saved.originals.len();
+        if saved.pages.len() != count || saved.hidden.len() != count {
+            return None;
+        }
+        let mut spans = Vec::with_capacity(count);
+        for (text, places) in saved.originals.iter().zip(saved.hidden) {
+            let mut hidden = Vec::with_capacity(places.len());
+            let mut read_to = 0;
+            for (start, end, label) in places {
+                // A damaged file must not stop the app: these places are used to cut the text.
+                text.get(start..end).filter(|_| start >= read_to)?;
+                read_to = end;
+                let label = label.parse().ok()?;
+                hidden.push(Found { start, end, label });
+            }
+            spans.push(to_spans(text, &hidden));
+        }
+        let entry = |(tag, label, value)| VaultEntry { tag, label, value };
+        Some(Masked {
+            originals: saved.originals.into(),
+            spans,
+            vault: Vault::from_entries(saved.values.into_iter().map(entry)).ok()?,
+            pages: saved.pages,
+            shown: saved.shown.into_iter().collect(),
+        })
+    }
+
     /// Hides what was `found` on each page, and everything `vault` already knows.
     pub fn new(originals: Arc<[String]>, found: Vec<Vec<Span>>, mut vault: Vault) -> Masked {
         let mut mask_all = || -> (Vec<String>, Vec<Vec<Span>>) {
@@ -44,6 +107,16 @@ impl Masked {
             pages,
             shown: HashSet::new(),
         }
+    }
+
+    /// The real value of each placeholder in the text. The vault also knows some that are not in it.
+    fn values(&self) -> HashMap<String, String> {
+        let tags = self.pages.iter().flat_map(|page| vault_tags(page));
+        tags.filter_map(|tag| {
+            let value = self.vault.value(&tag)?.to_string();
+            Some((tag, value))
+        })
+        .collect()
     }
 
     /// The placeholders of a page, one for each of its `spans`.
@@ -213,8 +286,8 @@ fn add_found(hidden: &mut Vec<Found>, found: Vec<Found>) {
 const MAX_STEPS: usize = 100;
 
 /// The contract after each change of the user, from the first masking on. It holds the real values,
-/// so it is as private as the contract: only kept in memory, never written to disk or logged. The
-/// window only gets the value of a placeholder the user clicks on.
+/// so it is as private as the contract: kept in memory, never logged, and only written to disk with the
+/// contract, in the database, when the user saves it.
 #[derive(Default)]
 pub struct PlaceholderTable(Mutex<Steps>);
 
@@ -223,6 +296,8 @@ struct Steps {
     all: Vec<Arc<Masked>>,
     /// The place in `all` of the step shown. Those after it were undone.
     current: usize,
+    /// The saved contract this is, once it is one.
+    saved_as: Option<i64>,
 }
 
 /// What the window shows after a change.
@@ -246,21 +321,43 @@ impl Steps {
 }
 
 impl PlaceholderTable {
-    pub fn start(&self, masked: Masked) {
-        self.set(vec![Arc::new(masked)]);
+    /// `saved_as` is the saved contract it comes from, None for one that was just read.
+    pub fn start(&self, masked: Masked, saved_as: Option<i64>) {
+        self.set(Steps {
+            all: vec![Arc::new(masked)],
+            current: 0,
+            saved_as,
+        });
     }
 
     pub fn clear(&self) {
-        self.set(Vec::new());
+        self.set(Steps::default());
     }
 
-    fn set(&self, all: Vec<Arc<Masked>>) {
+    fn set(&self, new: Steps) {
         if let Ok(mut steps) = self.0.lock() {
-            *steps = Steps { all, current: 0 };
+            *steps = new;
         }
     }
 
-    fn current(&self) -> Result<Arc<Masked>, FileError> {
+    /// Notes that the contract `masked` belongs to is now saved. Not if another one was opened since.
+    pub fn saved(&self, masked: &Arc<Masked>, id: i64) {
+        if let Ok(mut steps) = self.0.lock()
+            && steps.all.iter().any(|step| Arc::ptr_eq(step, masked))
+        {
+            steps.saved_as = Some(id);
+        }
+    }
+
+    /// The contract in memory, only if it is the saved contract `id`: the names of one contract must
+    /// never be written over another.
+    pub fn current_of(&self, id: i64) -> Option<Arc<Masked>> {
+        let steps = self.0.lock().ok()?;
+        let step = steps.all.get(steps.current).cloned();
+        step.filter(|_| steps.saved_as == Some(id))
+    }
+
+    pub fn current(&self) -> Result<Arc<Masked>, FileError> {
         let steps = self.0.lock().map_err(|_| FileError::MaskingFailed)?;
         let step = steps.all.get(steps.current);
         step.cloned().ok_or(FileError::MaskingFailed)
@@ -304,15 +401,13 @@ impl PlaceholderTable {
     }
 }
 
-/// The real value behind a placeholder, for the user to decide whether it must stay hidden.
+/// The real value behind each placeholder of the contract, for the user to decide whether it must stay
+/// hidden. They are listed next to the text, on this computer only.
 #[tauri::command]
-pub async fn hidden_value(
+pub async fn hidden_values(
     table: tauri::State<'_, PlaceholderTable>,
-    placeholder: String,
-) -> Result<String, FileError> {
-    let contract = table.current()?;
-    let value = contract.vault.value(&placeholder).map(str::to_string);
-    value.ok_or(FileError::MaskingFailed)
+) -> Result<HashMap<String, String>, FileError> {
+    Ok(table.current()?.values())
 }
 
 /// Makes the value behind a placeholder readable.
@@ -357,7 +452,7 @@ pub async fn redo_change(table: tauri::State<'_, PlaceholderTable>) -> Result<Re
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     /// The first place of each value in a text, instead of the model.
@@ -380,8 +475,84 @@ mod tests {
         let found = found.collect();
         let originals = pages.iter().map(|page| page.to_string()).collect();
         let table = PlaceholderTable::default();
-        table.start(Masked::new(originals, found, Vault::new()));
+        table.start(Masked::new(originals, found, Vault::new()), None);
         table
+    }
+
+    /// Two pages, for the tests of the modules that save one.
+    pub fn masked() -> Masked {
+        let names = [("Karim Test", Label::Person), ("سعيد", Label::Person)];
+        let pages = [
+            "Bailleur : Karim Test, à Rabat.",
+            "المكتري: سعيد\nKarim Test",
+        ];
+        let table = contract(&pages, &names);
+        let steps = std::mem::take(&mut table.0.lock().unwrap().all);
+        Arc::into_inner(steps.into_iter().next().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_saved_contract_can_still_be_corrected() {
+        let table = contract(
+            &["Karim Test et Leila Test à Rabat", "KARIM TEST, سعيد"],
+            &[
+                ("Karim Test", Label::Person),
+                ("Leila Test", Label::Person),
+                ("سعيد", Label::Person),
+            ],
+        );
+        show(&table, "[PERSON_2]");
+        hide(&table, "Rabat");
+        let before = table.current().unwrap();
+        let again = PlaceholderTable::default();
+        again.start(
+            Masked::from_json(&before.to_json().unwrap()).unwrap(),
+            Some(7),
+        );
+        assert!(again.current_of(7).is_some());
+        assert!(again.current_of(8).is_none());
+        assert_eq!(again.current().unwrap().pages, before.pages);
+
+        // The same corrections give the same text, and a value shown before stays readable.
+        for table in [&table, &again] {
+            let typed = [
+                &before.pages[0].replace("Leila Test", "Leila Test, ici,"),
+                before.pages[1].as_str(),
+            ];
+            let pages = edit(table, &typed, &[("Leila Test", Label::Person)]);
+            assert!(pages[0].contains("Leila Test, ici,"), "{pages:?}");
+            assert!(show(table, "[PERSON_1]")[1].contains("KARIM TEST"));
+        }
+        assert_eq!(
+            table.current().unwrap().pages,
+            again.current().unwrap().pages
+        );
+    }
+
+    #[test]
+    fn a_contract_is_saved_over_itself_only() {
+        let table = PlaceholderTable::default();
+        table.start(masked(), None);
+        let first = table.current().unwrap();
+        assert!(table.current_of(1).is_none());
+        table.saved(&first, 1);
+        assert!(table.current_of(1).is_some());
+        // Another contract was opened while the first one was being saved.
+        table.start(masked(), None);
+        table.saved(&first, 1);
+        assert!(table.current_of(1).is_none());
+    }
+
+    #[test]
+    fn a_damaged_contract_is_refused() {
+        let json = masked().to_json().unwrap();
+        assert!(Masked::from_json(&json).is_ok());
+        let place = "[11,21,";
+        assert!(json.contains(place), "{json}");
+        for wrong in ["[11,2100,", "[21,11,"] {
+            assert!(Masked::from_json(&json.replacen(place, wrong, 1)).is_err());
+        }
+        assert!(Masked::from_json("{}").is_err());
     }
 
     fn show(table: &PlaceholderTable, placeholder: &str) -> Vec<String> {
@@ -422,6 +593,22 @@ mod tests {
         ("Salma Benali", Label::Person),
         ("Le Mandataire", Label::Org),
     ];
+
+    #[test]
+    fn lists_only_the_values_hidden_in_the_text() {
+        let before = masked();
+        let tag = vault_tags(&before.pages[0])[0].clone();
+        let value = before.vault.value(&tag).unwrap().to_string();
+        assert_eq!(before.values().get(&tag), Some(&value));
+        assert!(
+            !before
+                .show(&tag)
+                .unwrap()
+                .values()
+                .values()
+                .any(|v| *v == value)
+        );
+    }
 
     #[test]
     fn shows_a_value_on_every_page_and_keeps_the_others() {

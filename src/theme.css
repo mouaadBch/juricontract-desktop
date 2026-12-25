@@ -25,7 +25,7 @@
   --radius: 0.75rem;
   --radius-control: calc(var(--radius) - 2px);
   --radius-card: 1rem;
-  --header-height: 4rem;
+  --bar-height: 4.25rem;
 
   --ease-codex: cubic-bezier(0.16, 1, 0.3, 1);
   --motion-fast: 180ms;
@@ -35,16 +35,19 @@
   --font-display: "EB Garamond Variable", "Cairo Variable", Georgia, serif;
   --font-mono: "JetBrains Mono", "Cairo Variable", ui-monospace, monospace;
 
+  /* Only here. The table the contract lies on, the sheet of paper, and the bar over a hidden value. */
+  --desk: hsl(0 0% 92.5%);
+  --sheet: hsl(0 0% 100%);
+  --redacted: hsl(0 0% 9%);
+  --redacted-foreground: hsl(44 90% 61%);
+
   --zellij: url("./assets/zellij-light.png");
-  --zellij-opacity: 0.05;
-  --glow: 15%;
+  --zellij-opacity: 0.09;
 
   font-family: "Cairo Variable", system-ui, sans-serif;
   color: var(--foreground);
   background-color: var(--background);
   -webkit-font-smoothing: antialiased;
-  /* What is scrolled into view stops under the header. */
-  scroll-padding-top: calc(var(--header-height) + 1rem);
 }
 
 /* Set by index.html, then by the button in the header (src/lib/useTheme.ts). */
@@ -66,42 +69,15 @@
   --warning-strong: hsl(28 95% 60%);
 
   --zellij: url("./assets/zellij-dark.png");
-  --zellij-opacity: 0.035;
-  --glow: 5%;
+  --zellij-opacity: 0.07;
+
+  /* Paper stays pale in the dark, as in a PDF reader: the redaction bars stay black on it. */
+  --desk: hsl(0 0% 7%);
+  --sheet: hsl(60 6% 94%);
 }
 
 body {
   margin: 0;
-}
-
-/*
- * The backdrop of the web app: gold glow, zellij pattern, gold-to-green wash. The glow stands still
- * here, because moving it would take processor time from the reading of the contract.
- */
-.backdrop,
-.backdrop::before {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-}
-
-.backdrop {
-  background:
-    radial-gradient(circle at 0 0, color-mix(in srgb, var(--primary) var(--glow), transparent), transparent 45%),
-    radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--primary) var(--glow), transparent), transparent 45%),
-    linear-gradient(
-      to bottom right,
-      color-mix(in srgb, var(--primary) 5%, transparent),
-      transparent,
-      color-mix(in srgb, var(--success) 5%, transparent)
-    );
-}
-
-.backdrop::before {
-  content: "";
-  background: var(--zellij) center / 320px 240px;
-  opacity: var(--zellij-opacity);
 }
 
 /* Buttons. */
@@ -122,6 +98,7 @@ button:disabled {
 
 .button-primary,
 .button-secondary,
+.button-danger,
 .button-icon {
   display: inline-flex;
   align-items: center;
@@ -150,6 +127,18 @@ button:disabled {
   background: color-mix(in srgb, var(--primary) 90%, var(--background));
 }
 
+/* For what can't be undone. */
+.button-danger {
+  padding: 0 1.25rem;
+  font-weight: 600;
+  color: var(--background);
+  background: var(--destructive);
+}
+
+.button-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--destructive) 90%, var(--background));
+}
+
 .button-secondary {
   padding: 0 1rem;
   border-color: var(--border);
@@ -165,15 +154,10 @@ button:disabled {
 }
 
 .button-secondary:hover:not(:disabled),
+.button-secondary[aria-pressed="true"],
 .button-icon:hover:not(:disabled) {
   color: var(--accent-foreground);
   background: var(--accent);
-}
-
-.button-wide {
-  align-self: stretch;
-  min-height: 2.75rem;
-  font-size: 1rem;
 }
 
 /* A surface with a thin border, as on the web (.codex-card). */

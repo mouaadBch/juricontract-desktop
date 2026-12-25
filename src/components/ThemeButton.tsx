@@ -7,8 +7,9 @@ export function ThemeButton() {
   const Icon = theme === "dark" ? Sun : Moon;
 
   return (
-    <button type="button" className="button-icon" onClick={toggleTheme} aria-label={label} title={label}>
-      <Icon className="icon" size={20} aria-hidden="true" />
+    <button type="button" onClick={toggleTheme} aria-label={label} title={label}>
+      <Icon className="icon" size={22} aria-hidden="true" />
+      Thème
     </button>
   );
 }

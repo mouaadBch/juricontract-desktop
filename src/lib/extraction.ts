@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { callRust, loadPicture, type FileInfo } from "./fileInfo";
+import { plain } from "./findText";
 
 /** Top left, top right, bottom right, bottom left, in pixels of the picture. */
 type Corners = [number, number][];
@@ -28,6 +29,8 @@ type ReadLine = {
   /** "check": at least one doubtful word. "unread": something is there, but no word could be read. */
   trust: "good" | "check" | "unread";
   text: string;
+  /** Its doubtful words. Missing from the contracts saved by the first versions of the app. */
+  doubts?: string[];
 };
 
 export type Extraction = {
@@ -35,6 +38,40 @@ export type Extraction = {
   /** Direction of most of the text: "rtl" when Arabic letters outnumber Latin ones. */
   direction: "rtl" | "ltr";
 };
+
+/** A word that may be misread, and where it is. */
+export type Doubt = {
+  /** Kept with the saved contract once the user found the word right: its form must not change. */
+  key: string;
+  page: number;
+  line: number;
+  word: string;
+  /** The whole line, to find the word again in the text. */
+  text: string;
+};
+
+export const doubtsOf = ({ pages }: Extraction): Doubt[] =>
+  pages.flatMap(({ photo }, page) =>
+    (photo?.lines ?? []).flatMap(({ trust, text, doubts }, line) =>
+      trust === "check"
+        ? (doubts ?? [text]).map((word, i) => ({ key: `${page}/${line}/${i}`, page, line, word, text }))
+        : [],
+    ),
+  );
+
+/** The line of a picture where a value was read. A long value goes over two lines: the one it starts on. */
+export function lineOf(photo: PhotoView, value: string): number | null {
+  const lines = photo.lines.map(({ text }) => plain(text));
+  const words = plain(value).split(/\s+/).filter(Boolean);
+  for (let count = words.length; count > 0; count--) {
+    const start = words.slice(0, count).join(" ");
+    // One short word alone could be anywhere.
+    if (count < words.length && start.length < 5) break;
+    const found = lines.findIndex((line) => line.includes(start));
+    if (found >= 0) return found;
+  }
+  return null;
+}
 
 /**
  * Sent by Rust while photos and scanned pages are read; `page` counts from 0. Stored text is too quick
@@ -92,6 +129,6 @@ export const extractText = (files: FileInfo[], onProgress: (progress: Progress) 
 export const loadPhotoAsRead = (page: number) => loadPicture("photo_as_read", { page }, "image/jpeg");
 
 /** Drops the last contract from Rust's memory: its pictures and its real values. */
-export function forgetContract(): void {
-  invoke("forget_contract").catch(() => {});
+export async function forgetContract(): Promise<void> {
+  await invoke("forget_contract").catch(() => {});
 }

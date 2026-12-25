@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 
 /** Mirrors `FileInfo`, `FileError` and `SelectionError` in src-tauri/src/file_info.rs. */
 type FileKind = "pdf" | "docx" | "png" | "jpg" | "webp";
@@ -33,7 +34,13 @@ export type SelectionError = {
 };
 
 /** Extensions offered in the open-file window; Rust still checks the real type. */
-export const ACCEPTED_EXTENSIONS = ["pdf", "docx", "png", "jpg", "jpeg", "webp"];
+const ACCEPTED_EXTENSIONS = ["pdf", "docx", "png", "jpg", "jpeg", "webp"];
+
+/** Asks the user for files. Empty when they changed their mind. */
+export async function pickFiles(): Promise<string[]> {
+  const filters = [{ name: "Contrat", extensions: ACCEPTED_EXTENSIONS }];
+  return (await open({ multiple: true, directory: false, filters })) ?? [];
+}
 
 const FILE_ERROR_MESSAGES: Record<FileErrorCode, string> = {
   notFound: "Fichier introuvable.",

@@ -1,16 +1,21 @@
 /* Small, secondary text. */
-.drop-hint,
-.live-detail,
-.live-private,
-.review-detail,
 .photo-compare,
 .photo-caption,
-.extracted-page-title,
-.file-list-hint,
 .preview-counter,
+.quiet,
+.side-hint,
+.row-detail,
+.bar-title p,
+.client-details dt,
+.field-hint,
 .file-meta {
   color: var(--muted-foreground);
   font-size: 0.875rem;
+}
+
+.quiet,
+.side-hint {
+  margin: 0;
 }
 
 .message-error {
@@ -25,160 +30,406 @@
   background: color-mix(in srgb, var(--destructive) 7%, var(--card));
 }
 
-.message-error .icon {
+.message-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.7rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--warning-strong) 35%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--warning-strong) 7%, var(--card));
+}
+
+.message-warning .icon {
+  color: var(--warning-strong);
+}
+
+.message-error .icon,
+.message-warning .icon {
   margin-top: 0.2rem;
 }
 
-/* ---- The window: header and first screen. ---- */
+/* ---- The window: the screens on the left, and the one shown. ---- */
 
-.app {
-  max-width: 48rem;
-  margin: 0 auto;
-  padding: 2rem 1.5rem 3rem;
+.shell {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.rail {
+  flex: none;
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
-}
-
-/* Room for a photo next to its text. */
-.app.is-wide {
-  max-width: 1400px;
-}
-
-/* The bar at the top, as in the web app. */
-.app-header {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
   align-items: center;
-  gap: 0.6rem;
-  height: var(--header-height);
+  gap: 0.35rem;
+  width: 5.5rem;
   box-sizing: border-box;
-  padding: 0 1.5rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--background);
+  padding: 0.875rem 0.5rem;
+  border-inline-end: 1px solid var(--border);
+}
+
+.rail button,
+.offline {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  width: 100%;
+  min-height: 3.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.rail button {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--muted-foreground);
+  background: transparent;
+  transition:
+    background-color var(--motion-fast),
+    color var(--motion-fast);
+}
+
+.rail button:hover:not(:disabled) {
+  color: var(--foreground);
+}
+
+.rail button[aria-current] {
+  color: var(--accent-foreground);
+  background: var(--accent);
 }
 
 /* The file is only a mask: the gold comes from --brand-mark, darker in light mode. */
 .app-logo {
-  width: 2.25rem;
-  height: 2.25rem;
-  flex-shrink: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-bottom: 0.875rem;
   background: var(--brand-mark);
   mask: url("./assets/logo.png") center / contain no-repeat;
 }
 
-.app-name {
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-}
-
 .offline {
-  margin-inline-start: auto;
-  display: inline-flex;
+  margin-top: auto;
+  color: var(--success);
+}
+
+.screen {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.screen[hidden] {
+  display: none;
+}
+
+/* The one bar above a contract: everything else is under it, next to the text. */
+.bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.2rem 0.75rem;
-  border-radius: 999px;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--accent-foreground);
-  background: var(--accent);
+  gap: 0.5rem;
+  min-height: var(--bar-height);
+  box-sizing: border-box;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border);
 }
 
-.intro {
-  padding: 1.5rem 0 0.5rem;
-  text-align: center;
+.bar-title {
+  flex: 1 1 8rem;
+  min-width: 0;
 }
 
-.intro h1 {
-  margin: 0 0 0.5rem;
+.bar-title h1,
+.bar-title p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+h1,
+.home-recent h2,
+.client-head h2,
+.client-contracts h2,
+.dialog h2 {
+  margin: 0;
   font-family: var(--font-display);
-  font-size: 2.5rem;
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.005em;
-  text-wrap: balance;
+  font-weight: 500;
+  line-height: 1.2;
 }
 
-.intro p {
-  margin: 0 auto;
-  max-width: 34rem;
+.bar-title h1 {
+  font-size: 1.4375rem;
+}
+
+.bar .search {
+  flex: 0 1 9rem;
+}
+
+@media (min-width: 1100px) {
+  .bar .search {
+    flex-basis: 13rem;
+  }
+
+  .bar .save {
+    min-width: 8.25rem;
+  }
+}
+
+.desk {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 1rem 1.5rem 3rem;
+  background: var(--desk);
+}
+
+.desk > .message-error,
+.desk > .message-warning {
+  margin-bottom: 1rem;
+}
+
+.opening {
+  margin: auto;
   color: var(--muted-foreground);
 }
 
-/* ---- The files: drop zone and list. ---- */
-
-.drop-zone {
+/* Something to choose in a list. */
+.row {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
-  padding: 2.75rem 1.5rem;
-  text-align: center;
-  border: 2px dashed var(--border);
-  border-radius: var(--radius-card);
-  background: var(--card);
-  transition:
-    border-color var(--motion-fast),
-    background-color var(--motion-fast);
-}
-
-.drop-zone.is-dragging {
-  border-color: var(--primary);
-  background: var(--accent);
-}
-
-.drop-icon {
-  display: grid;
-  place-items: center;
-  width: 3.25rem;
-  height: 3.25rem;
-  margin-bottom: 0.25rem;
-  border-radius: var(--radius-card);
-  color: var(--accent-foreground);
-  background: var(--accent);
-}
-
-.drop-title {
-  margin: 0;
-  font-size: 1.125rem;
-  font-weight: 600;
-}
-
-.drop-hint {
-  margin: 0 0 0.75rem;
-}
-
-/* Once files are chosen, the drop zone steps back and leaves the room to them. */
-.drop-zone.is-compact {
-  flex-direction: row;
-  gap: 0.875rem;
-  padding: 0.75rem 1rem;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  padding: 0.4rem 0.75rem;
+  border: 0;
+  border-radius: 8px;
   text-align: start;
+  color: inherit;
+  background: transparent;
 }
 
-.is-compact .drop-icon {
-  width: 2.5rem;
-  height: 2.5rem;
-  margin: 0;
-  border-radius: var(--radius-control);
+.row:hover {
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 
-.is-compact .drop-words {
+.row[aria-current],
+.row[aria-expanded="true"] {
+  background: var(--accent);
+}
+
+.row:focus-visible {
+  outline-offset: -2px;
+}
+
+.row-words {
   flex: 1;
   min-width: 0;
 }
 
-.is-compact .drop-title {
-  font-size: 1rem;
+.row-name,
+.row-words > .row-detail {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* An Arabic name stays on the side of the others. */
+  text-align: left;
 }
 
-.is-compact .drop-hint {
+.row-name {
+  font-weight: 600;
+}
+
+.row-value {
+  overflow-wrap: anywhere;
+}
+
+.home ul,
+.clients-list ul,
+.side ul {
+  list-style: none;
   margin: 0;
+  padding: 0;
+}
+
+.contract-state {
+  flex: none;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--warning-strong);
+}
+
+.contract-state.is-reviewed {
+  color: var(--success);
+}
+
+/* ---- Home: a new contract, or one of the last. ---- */
+
+.home {
+  flex-direction: row;
+}
+
+.home-drop {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  overflow: hidden;
+}
+
+.home-drop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--zellij) center / 320px 240px;
+  opacity: var(--zellij-opacity);
+}
+
+.arch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.875rem;
+  /* As high as the window allows. */
+  width: min(100%, 31rem, (100vh - 7rem) * 500 / 560);
+  aspect-ratio: 500 / 560;
+  box-sizing: border-box;
+  padding: 0 3rem clamp(1.5rem, 6vh, 3.25rem);
+  text-align: center;
+}
+
+.arch > * {
+  position: relative;
+}
+
+.arch > svg:first-child {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.arch path {
+  fill: var(--card);
+}
+
+.arch > svg:first-child path {
+  stroke: var(--primary);
+  stroke-width: 3;
+  stroke-dasharray: 10 9;
+  stroke-linejoin: round;
+  transition: fill var(--motion-fast);
+}
+
+.arch .icon {
+  color: var(--primary);
+}
+
+.arch .icon path {
+  fill: none;
+}
+
+.is-dragging .arch > svg:first-child path {
+  fill: var(--accent);
+  stroke-dasharray: none;
+}
+
+.arch h1 {
+  font-size: 2.25rem;
+  line-height: 1.15;
+}
+
+.arch p {
+  margin: 0;
+  max-width: 21rem;
+  color: var(--muted-foreground);
+}
+
+.home .message-error {
+  position: relative;
+  max-width: 31rem;
+}
+
+.home-recent {
+  flex: none;
+  width: clamp(18rem, 32vw, 26rem);
+  box-sizing: border-box;
+  padding: 2.5rem 1.25rem;
+  overflow: auto;
+  border-inline-start: 1px solid var(--border);
+  background: var(--card);
+}
+
+.home-recent h2 {
+  margin: 0 0.75rem 1rem;
+  font-size: 1.625rem;
+}
+
+.home-recent .quiet {
+  margin: 0 0.75rem;
+}
+
+.home-recent .row {
+  min-height: 4rem;
+}
+
+.home-recent > .button-secondary {
+  margin: 1rem 0.75rem 0;
+}
+
+/* Files held over a contract. */
+.drop-over {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  border: 3px dashed var(--primary);
+  background: color-mix(in srgb, var(--background) 88%, transparent);
+}
+
+.drop-over p {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 2rem;
+}
+
+/* ---- The files of a contract. ---- */
+
+.chosen-files {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 44rem;
+  margin: 1rem auto 0;
+}
+
+.file-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
 }
 
 .file-card {
@@ -188,35 +439,16 @@
   padding: 0.75rem 1rem;
 }
 
+.file-card + .file-card {
+  border-top: 1px solid var(--border);
+}
+
 .file-page {
   flex: none;
-  display: grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: var(--radius-control);
-  font-family: var(--font-mono);
-  font-weight: 600;
+  min-width: 1.5rem;
+  text-align: center;
+  font-weight: 700;
   color: var(--accent-foreground);
-  background: var(--accent);
-}
-
-.file-size {
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-}
-
-.file-list-hint {
-  margin: 0 0 0.5rem;
-}
-
-.file-list ol {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
 }
 
 .file-text {
@@ -236,93 +468,93 @@
 }
 
 .file-meta {
-  margin: 0.25rem 0 0;
+  margin: 0.1rem 0 0;
 }
 
-/* The journey of a picture: one bar per step. */
-.steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.75rem;
+.listed-files {
+  max-height: calc(100vh - 16rem);
+  margin-bottom: 1rem;
+  overflow-y: auto;
 }
 
-.step {
-  font-size: 0.9375rem;
+.file-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.5rem;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+}
+
+.file-tools .file-name {
+  min-width: 0;
+  margin-inline: 0.625rem 0.25rem;
+  font-weight: 400;
   color: var(--muted-foreground);
 }
 
-.step.is-done,
-.step.is-current {
+/* ---- The reading. ---- */
+
+.steps {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.375rem;
+  margin: 0;
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.steps .is-done {
+  color: var(--success);
+}
+
+.steps .is-current {
   color: var(--foreground);
 }
 
-.step.is-current {
-  font-weight: 700;
-}
-
-.step-bar {
-  display: block;
-  height: 5px;
-  margin-bottom: 0.4rem;
-  border-radius: 3px;
+.progress {
+  flex: none;
+  height: 4px;
   background: var(--border);
-  overflow: hidden;
 }
 
-.step-bar > span {
+.progress > span {
   display: block;
   height: 100%;
-  border-radius: 3px;
   background: var(--primary);
   transition: width 0.25s;
 }
 
 /* Work of unknown length: the bar breathes instead of showing a made-up progress. */
-.step-bar.is-unknown > span {
+.progress.is-unknown > span {
+  width: 100%;
   animation: breathe 1.1s ease-in-out infinite alternate;
 }
 
-/* The live screen: what happens to the picture while it is read. */
+/* What happens to the picture while it is read. */
 .live {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  padding-bottom: 1rem;
 }
 
 .live p {
   margin: 0;
 }
 
-.live.is-simple {
-  padding: 1.25rem 1.5rem;
-}
-
-.live-bar {
-  width: 100%;
-  height: 0.5rem;
-  accent-color: var(--primary);
-}
-
-.live-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.9rem;
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.75rem;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.live-detail {
-  font-family: "Cairo Variable", system-ui, sans-serif;
-  font-weight: 400;
-  font-size: 1rem;
-  overflow-wrap: anywhere;
+.live .live-simple {
+  margin: auto;
+  color: var(--muted-foreground);
 }
 
 /* The page is alone in the middle, then moves aside to make room for its text. */
@@ -336,15 +568,15 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
-/* The whole page fits in the window, under the header, the steps and the pages of a long contract. */
+/* The whole page fits in the window, under the bar and the pages of a long contract. */
 .live.has-pages {
-  --above: 21.5rem;
+  --above: 12rem;
 }
 
 .live-page {
   position: relative;
   justify-self: center;
-  width: min(100%, max(18rem, (100vh - var(--above, 16.5rem)) * var(--ratio)));
+  width: min(100%, max(18rem, (100vh - var(--above, 7rem)) * var(--ratio)));
   aspect-ratio: var(--ratio);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -411,6 +643,8 @@
   box-sizing: border-box;
   padding: 0.75rem 1.25rem;
   overflow-y: auto;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
 }
 
 .live-text p {
@@ -421,25 +655,19 @@
   animation: arrive 0.3s ease-out;
 }
 
-.live-private {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-
 /* Every page of a long contract. */
-.pages {
+.strip {
   display: flex;
   align-items: center;
   gap: 1rem;
 }
 
-.pages-count {
+.strip-count {
   flex: none;
   font-weight: 600;
 }
 
-.pages ol {
+.strip ol {
   list-style: none;
   margin: 0;
   padding: 2px;
@@ -449,7 +677,7 @@
   overflow-x: auto;
 }
 
-.pages li {
+.strip li {
   position: relative;
   flex: none;
   width: 44px;
@@ -465,13 +693,13 @@
   background: var(--muted);
 }
 
-.pages li.is-current {
+.strip li.is-current {
   outline: 2px solid var(--primary);
   color: var(--foreground);
   font-weight: 700;
 }
 
-.pages img {
+.strip img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -480,7 +708,7 @@
   object-position: top;
 }
 
-.pages li.is-done span {
+.strip li.is-done span {
   position: relative;
   display: grid;
   place-items: center;
@@ -493,7 +721,7 @@
 }
 
 /* The thumbnail is already there while its page is read: its number stays readable on it. */
-.pages li.is-current img + span {
+.strip li.is-current img + span {
   position: relative;
   padding: 0 0.4rem;
   border-radius: 4px;
@@ -501,20 +729,89 @@
   background: hsl(44 90% 61%);
 }
 
-/* ---- The result: the text of the contract. ---- */
+/* ---- The contract: its pages, and the review beside. ---- */
 
-.extracted {
+.opened {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
 }
 
-/* A sheet of paper. */
-.extracted-page {
-  padding: 2.5rem clamp(1.5rem, 7%, 4rem) 3rem;
-  border-radius: var(--radius);
-  line-height: 1.8;
-  box-shadow: 0 2px 14px rgb(0 0 0 / 0.07);
+.opened-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.opened-body .desk {
+  container-type: inline-size;
+}
+
+.pages {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+.page {
+  display: grid;
+  justify-content: center;
+  align-items: start;
+  grid-template-columns: minmax(0, 46rem);
+  gap: 1.25rem;
+}
+
+/* With no room for both side by side, the text comes first. */
+.page .photo {
+  order: 1;
+}
+
+@container (min-width: 42rem) {
+  .page .photo {
+    order: 0;
+  }
+
+  .page.has-picture {
+    grid-template-columns: minmax(0, 34rem) minmax(0, 46rem);
+  }
+
+  /* The picture stays in view next to a long text. */
+  .has-picture .photo {
+    position: sticky;
+    top: 0;
+  }
+}
+
+/* A sheet of paper. It is pale in dark mode too, so what lies on it takes the light colors. */
+.sheet {
+  --foreground: hsl(0 0% 9%);
+  --muted-foreground: hsl(0 0% 36%);
+  --accent: hsl(45 90% 88%);
+  --success: hsl(142 70% 30%);
+  --warning-strong: hsl(28 95% 38%);
+  --primary: hsl(38 85% 42%);
+
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 2.5rem clamp(1.25rem, 8%, 3.5rem) 2rem;
+  color: var(--foreground);
+  background: var(--sheet);
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  line-height: 1.75;
+}
+
+.sheet:has(.ProseMirror-focused) {
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.sheet-number {
+  margin: 1.5rem 0 0;
+  font-family: "Cairo Variable", system-ui, sans-serif;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
 }
 
 .extracted-text p {
@@ -524,45 +821,37 @@
   text-align: start;
 }
 
-.extracted-page.has-photo {
-  padding: 1.25rem 1.5rem;
-  display: grid;
-  gap: 1rem 1.5rem;
+/* A redaction bar, in the place of the value it hides. Its text is the real placeholder, `[PERSON_1]`,
+   which the rest of the app reads: only its name is seen. */
+.hidden-value {
+  font-size: 0;
+  cursor: pointer;
 }
 
-.has-photo .extracted-page-title {
-  grid-column: 1 / -1;
-  margin: 0;
+.hidden-value::before {
+  content: attr(data-name);
+  padding: 0.15rem 0.5rem;
+  border-radius: 2px;
+  color: var(--redacted-foreground);
+  background: var(--redacted);
+  font-family: "Cairo Variable", system-ui, sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
 }
 
-@media (min-width: 900px) {
-  .extracted-page.has-photo {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-  }
-
-  .has-photo .photo {
-    position: sticky;
-    /* Under the header and the tools. */
-    top: calc(var(--header-height) + 5.25rem);
-  }
+.hidden-value:focus-visible {
+  outline: none;
 }
 
-.extracted-page-title {
-  margin: 0 0 0.75rem;
+.hidden-value:focus-visible::before {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
-.extracted-note {
-  margin: 0;
-  color: var(--muted-foreground);
-}
-
-.extracted-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem 1.5rem;
+.hidden-value:hover::before {
+  background: color-mix(in srgb, var(--redacted) 82%, var(--redacted-foreground));
 }
 
 /* Two choices side by side, one of them on. */
@@ -572,7 +861,6 @@
   padding: 0.25rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--card);
 }
 
 .switch button {
@@ -598,67 +886,125 @@
   background: var(--accent);
 }
 
-.hidden-summary {
+/* The review, next to the contract. */
+.side {
+  flex: none;
+  width: clamp(17rem, 25vw, 20rem);
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.75rem;
-}
-
-.hidden-summary p {
-  margin: 0;
-}
-
-.hidden-summary ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.hidden-summary li {
-  padding: 0.05rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 0.875rem;
+  flex-direction: column;
+  border-inline-start: 1px solid var(--border);
   background: var(--card);
 }
 
-.hidden-summary .extracted-note {
-  flex-basis: 100%;
+.side-lists {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 1rem 0.75rem;
 }
 
-/* A placeholder, in the place of the value it hides. */
-.hidden-value {
-  animation: arrive 0.3s ease-out backwards;
-  display: inline-block;
-  padding: 0 0.4rem;
-  border-radius: 6px;
-  font-family: var(--font-mono);
-  font-size: 0.8125em;
+.side-lists > section + section {
+  margin-top: 1.25rem;
+}
+
+.side h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.side .side-doubts {
+  color: var(--warning-strong);
+}
+
+.side-lists .side-hint {
+  margin: 0.1rem 0.75rem 0.6rem;
+}
+
+.side h3 {
+  margin: 0 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  line-height: 1.6;
-  color: var(--accent-foreground);
-  background: var(--accent);
-  cursor: pointer;
+  color: var(--muted-foreground);
 }
 
-.hidden-value:hover {
-  background: color-mix(in srgb, var(--primary) 30%, var(--accent));
+.side h3::first-letter {
+  text-transform: uppercase;
 }
 
-/* ---- The review: the user corrects what is hidden. ---- */
+.hidden-group {
+  margin-bottom: 0.6rem;
+}
 
-.review {
-  position: relative;
+.side .row {
+  font-size: 0.875rem;
+}
+
+.side .row > .row-detail {
+  flex: none;
+  font-size: 0.8125rem;
+}
+
+.doubt {
+  display: flex;
+  align-items: center;
+}
+
+.doubt .row {
+  flex: 1;
+  min-width: 0;
+}
+
+.doubt .button-icon {
+  flex: none;
+  color: var(--success);
+}
+
+.side-more,
+.side-action {
+  margin: 0.4rem 0.75rem;
+}
+
+.visible-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.side-end {
+  flex: none;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.5rem;
+  padding: 0.875rem 1rem 1rem;
+  border-top: 1px solid var(--border);
 }
 
-/* About the placeholder clicked or the words selected. As wide as WINDOW_WIDTH in MaskReview.tsx. */
+.side-end .button-primary {
+  min-height: 2.75rem;
+  font-size: 0.9375rem;
+}
+
+.review-state {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-weight: 700;
+  color: var(--success);
+}
+
+.review-state .button-icon {
+  margin-inline-start: auto;
+}
+
+/* About the words selected. As wide as WINDOW_WIDTH in MaskSelection.tsx. */
 .review-window {
   position: absolute;
   z-index: 5;
@@ -667,10 +1013,6 @@
   max-width: 100%;
   padding: 1rem;
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
-}
-
-.review-window:focus {
-  outline: none;
 }
 
 .review-window p {
@@ -716,40 +1058,9 @@
   border-color: transparent;
 }
 
-/* The tools stay in view, under the header, while the contract scrolls. */
-.review-bar {
-  position: sticky;
-  top: calc(var(--header-height) + 0.5rem);
-  z-index: 6;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.1);
-}
-
-.review-bar .message-error {
-  flex-basis: 100%;
-}
-
-.review-state {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.review-state:empty {
-  display: none;
-}
-
 .search {
   flex: 1;
-  min-width: 12rem;
+  min-width: 9rem;
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -797,16 +1108,22 @@
   background-color: hsl(33 95% 60%);
 }
 
+/* A word that may be misread: black on orange, on paper. */
+::highlight(doubt) {
+  background-color: hsl(33 95% 82%);
+}
+
+::highlight(doubt-current) {
+  color: hsl(0 0% 9%);
+  background-color: hsl(33 95% 60%);
+}
+
 /* The text of a page, to edit. */
 .ProseMirror {
   min-height: 6rem;
   outline: none;
   white-space: pre-wrap;
   caret-color: var(--primary);
-}
-
-.extracted-page:has(.ProseMirror-focused) {
-  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
 }
 
 /* Empty lines only separate paragraphs, which already have some space around them. */
@@ -827,10 +1144,25 @@
 
 .photo-page {
   position: relative;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  /* It fits in the window, under the bar. */
+  width: min(100%, (100vh - var(--bar-height) - 5rem) * var(--ratio));
+  aspect-ratio: var(--ratio);
+  margin-inline: auto;
   overflow: hidden;
-  background: var(--muted);
+  background: var(--sheet);
+}
+
+.photo-plain {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - var(--bar-height) - 5rem);
+  margin-inline: auto;
+}
+
+.photo-plain.is-empty {
+  width: 100%;
+  aspect-ratio: 210 / 297;
+  background: var(--sheet);
 }
 
 /* The page under the frames is always light: these are the light theme's colors, even in dark mode. */
@@ -961,6 +1293,366 @@
 
 .read-lines li.is-pointed {
   background: var(--accent);
+}
+
+/* ---- The clients: the list, and the chosen one next to it. ---- */
+
+.clients {
+  flex-direction: row;
+}
+
+.clients-list {
+  flex: none;
+  width: 19rem;
+  display: flex;
+  flex-direction: column;
+  border-inline-end: 1px solid var(--border);
+  background: var(--card);
+}
+
+.clients-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1.125rem 1rem 0.875rem;
+}
+
+.clients-top h1 {
+  font-size: 1.625rem;
+}
+
+.clients-list .search {
+  flex: none;
+  margin: 0 1rem 0.75rem;
+  padding-inline-end: 0.75rem;
+}
+
+.clients-found {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 0.625rem;
+}
+
+.clients-found .quiet {
+  padding: 0.5rem 0.75rem;
+}
+
+.clients-found h2 {
+  margin: 0.875rem 0.75rem 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.client-row {
+  min-height: 3.625rem;
+}
+
+.clients-warning {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.875rem 1rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+  color: var(--warning-strong);
+}
+
+.client-side {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 2rem clamp(1.25rem, 3.5vw, 2.75rem);
+}
+
+.clients-none {
+  margin: 30vh auto 0;
+  max-width: 24rem;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+
+.client-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.client-head h2 {
+  font-size: 2.125rem;
+  overflow-wrap: anywhere;
+}
+
+.client-details dl,
+.client-details > .quiet {
+  margin: 1.25rem 0 2.25rem;
+  padding: 1.125rem 0;
+  border-block: 1px solid var(--border);
+}
+
+.client-details dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.875rem 2.5rem;
+}
+
+.client-details dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.client-contracts h2 {
+  margin-bottom: 0.5rem;
+  font-size: 1.5rem;
+}
+
+.client-contracts table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.client-contracts :is(th, td) {
+  padding: 0.35rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+}
+
+.client-contracts tr > :first-child {
+  width: 50%;
+  padding-inline-start: 0;
+}
+
+.client-contracts tr > :last-child {
+  width: 2.5rem;
+  padding-inline-end: 0;
+}
+
+.client-contracts thead th {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.client-contracts td {
+  white-space: nowrap;
+}
+
+.contract-link {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  text-align: start;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  color: inherit;
+  background: transparent;
+  text-decoration: underline;
+  text-decoration-color: var(--primary);
+  text-underline-offset: 0.3em;
+}
+
+.contract-link:hover {
+  color: var(--accent-foreground);
+}
+
+/* Choosing the client of a contract. */
+.client-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.client-choice .search {
+  flex: none;
+  align-self: stretch;
+  padding-inline-end: 0.75rem;
+}
+
+.client-chosen {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.client-chosen bdi {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.client-options {
+  align-self: stretch;
+  height: 11rem;
+  overflow-y: auto;
+}
+
+.client-options .quiet {
+  padding: 1rem;
+}
+
+.client-option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.875rem;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.client-option:has(:checked) {
+  background: var(--accent);
+}
+
+.client-option input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+/* ---- Small windows and their forms. ---- */
+
+.dialog {
+  width: min(36rem, calc(100vw - 3rem));
+  max-height: calc(100vh - 3rem);
+  box-sizing: border-box;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  color: var(--foreground);
+  background: var(--card);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+.dialog h2 {
+  margin-bottom: 1rem;
+  font-size: 1.5rem;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+/* Only the fields scroll: the title and the buttons are always in view. */
+.dialog[open]:has(.form) {
+  display: flex;
+  flex-direction: column;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: 0;
+}
+
+.form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  overflow-y: auto;
+  /* Room for the outline of the field in use, and for the scroll bar. */
+  margin: 0 -0.75rem;
+  padding: 0.2rem 0.75rem;
+}
+
+.form-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.field label,
+.client-choice legend,
+.choices legend {
+  display: block;
+  margin-bottom: 0.35rem;
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  font: inherit;
+  font-size: 0.9375rem;
+  color: var(--foreground);
+  background: var(--background);
+}
+
+.field textarea {
+  display: block;
+  resize: vertical;
+}
+
+.field :focus-visible {
+  border-color: var(--primary);
+  outline-offset: 0;
+}
+
+.field [aria-invalid] {
+  border-color: var(--destructive);
+}
+
+.field-hint,
+.field-error {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.field-error {
+  color: var(--destructive);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.choice:has(:checked) {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+
+.choice input {
+  margin: 0;
+  accent-color: var(--primary);
 }
 
 /* ---- The preview of a file. ---- */
@@ -1097,10 +1789,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .live *,
-  .steps *,
+  .progress *,
   .photo-page polygon,
-  .read-lines li,
-  .hidden-value {
+  .read-lines li {
     animation: none;
     transition: none;
   }

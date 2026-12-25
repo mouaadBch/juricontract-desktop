@@ -1,37 +1,17 @@
 import { ChevronDown, ChevronUp, Search } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
-
-/** Lower case and without accents, one letter for one letter, so that places in the text stay the same. */
-const plain = (text: string) =>
-  Array.from({ length: text.length }, (_, i) => text[i].normalize("NFD")[0].toLowerCase()).join("");
-
-function findAll(area: Element, wanted: string): Range[] {
-  const found: Range[] = [];
-  const walker = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) {
-    const node = walker.currentNode;
-    if (!node.parentElement?.closest(".extracted-text")) continue;
-    const text = plain(node.textContent ?? "");
-    for (let at = text.indexOf(wanted); at >= 0; at = text.indexOf(wanted, at + wanted.length)) {
-      const range = document.createRange();
-      range.setStart(node, at);
-      range.setEnd(node, at + wanted.length);
-      found.push(range);
-    }
-  }
-  return found;
-}
-
-const show = (place?: Range) => place?.startContainer.parentElement?.scrollIntoView({ block: "center" });
+import { findAll, plain, show } from "../lib/findText";
 
 type Props = {
   area: RefObject<HTMLElement | null>;
   /** The text searched: a new one makes the places found out of date. */
-  pages: string[];
+  pages: string[] | null;
+  /** The text as it was read is shown, not the masked one. */
+  original: boolean;
 };
 
 /** Finds words in the contract. The browser colors them, so the text itself is not touched. */
-export function SearchBox({ area, pages }: Props) {
+export function SearchBox({ area, pages, original }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [wanted, setWanted] = useState("");
   const [found, setFound] = useState<Range[]>([]);
@@ -48,7 +28,7 @@ export function SearchBox({ area, pages }: Props) {
       setCurrent(0);
       show(places[0]);
     }
-  }, [area, wanted, pages]);
+  }, [area, wanted, pages, original]);
 
   const place = found[Math.min(current, found.length - 1)];
   useEffect(() => {
@@ -63,9 +43,11 @@ export function SearchBox({ area, pages }: Props) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Another screen is shown.
+      if (!input.current?.offsetParent) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
         event.preventDefault();
-        input.current?.select();
+        input.current.select();
       }
     };
     document.addEventListener("keydown", onKeyDown);

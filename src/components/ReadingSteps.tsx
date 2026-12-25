@@ -1,28 +1,21 @@
-const STEPS = ["Votre image", "Nettoyage", "Lignes", "Lecture", "Résultat"];
+import { Check } from "lucide-react";
 
-type Props = {
-  /** The step under way, from 0; `STEPS.length` or more once all is done. */
-  current: number;
-  /** How far the current step is, from 0 to 1, or null when that can't be known. */
-  share: number | null;
-};
+const STEPS = ["Nettoyage", "Lignes", "Lecture", "Masquage"];
 
-/** The journey of a picture, from the photo given to its text. */
-export function ReadingSteps({ current, share }: Props) {
+/** The journey of a picture, from the photo given to its masked text. `current` counts from 0. */
+export function ReadingSteps({ current }: { current: number }) {
   return (
-    <ol className="steps">
-      {STEPS.map((label, i) => {
-        const state = i < current ? "done" : i === current ? "current" : "waiting";
-        const unknown = state === "current" && share === null;
-        return (
-          <li key={label} className={`step is-${state}`} aria-current={state === "current" ? "step" : undefined}>
-            <span className={unknown ? "step-bar is-unknown" : "step-bar"}>
-              <span style={{ width: state === "done" ? "100%" : state === "current" ? `${100 * (share ?? 1)}%` : 0 }} />
-            </span>
-            {label}
-          </li>
-        );
-      })}
+    <ol className="steps" aria-label="Étapes">
+      {STEPS.map((label, i) => (
+        <li
+          key={label}
+          className={i < current ? "is-done" : i === current ? "is-current" : undefined}
+          aria-current={i === current ? "step" : undefined}
+        >
+          {i < current && <Check className="icon" size={16} strokeWidth={3} aria-hidden="true" />}
+          {label}
+        </li>
+      ))}
     </ol>
   );
 }

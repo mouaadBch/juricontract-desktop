@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { loadPhotoAsRead, type PhotoView } from "../lib/extraction";
 import { turn } from "../lib/turn";
 import { useImageUrl } from "../lib/useImageUrl";
@@ -37,7 +37,7 @@ export function PhotoAsRead({ page, photo, loadOriginal, pointed, onPoint }: Pro
 
   return (
     <figure className="photo">
-      <div className="photo-page" style={{ aspectRatio: `${photo.width} / ${photo.height}` }}>
+      <div className="photo-page" style={{ "--ratio": photo.width / photo.height } as CSSProperties}>
         {asRead.failed || (comparing && original.failed) ? (
           <p className="message-error">Impossible d'afficher cette image.</p>
         ) : (

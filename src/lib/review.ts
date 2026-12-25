@@ -5,8 +5,8 @@ import type { Family } from "./masking";
 /** Mirrors `Review` in src-tauri/src/review.rs. */
 type Changed = { pages: string[]; canUndo: boolean; canRedo: boolean };
 
-/** The real value behind a placeholder. */
-export const hiddenValue = (placeholder: string) => callRust<string>("hidden_value", { placeholder });
+/** The real value behind each placeholder of the contract. */
+export const hiddenValues = () => callRust<Record<string, string>>("hidden_values", {});
 
 const COMMANDS = {
   /** Makes the value behind a placeholder readable everywhere. */
@@ -25,13 +25,14 @@ export type Review = ReturnType<typeof useReview>;
 /**
  * The masked contract while the user corrects it. Rust holds the real one and its history: this keeps
  * the text on screen, sends what is typed to be checked, and takes back the pages with it hidden.
+ * `alreadyReviewed`: a saved contract that the user had found right.
  */
-export function useReview(masked: string[] | null) {
+export function useReview(masked: string[] | null, alreadyReviewed = false) {
   const [pages, setPages] = useState<string[] | null>(null);
   const [history, setHistory] = useState({ canUndo: false, canRedo: false });
   /** Something typed was not checked for personal data yet. */
   const [unchecked, setUnchecked] = useState(false);
-  const [reviewed, setReviewed] = useState(false);
+  const [reviewed, setReviewed] = useState(alreadyReviewed);
   const [error, setError] = useState<SelectionError | null>(null);
 
   /** The text on screen right now, and whether Rust already has it. */
@@ -39,6 +40,14 @@ export function useReview(masked: string[] | null) {
   const pause = useRef<number>(undefined);
   /** One command at a time, in order: each one starts from the result of the one before. */
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  /** Another contract may be in Rust by now: what still waits here is not for it. */
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
 
   if (masked && !pages) setPages(masked);
   useEffect(() => {
@@ -63,11 +72,14 @@ export function useReview(masked: string[] | null) {
 
   const inTurn = useCallback((work: () => Promise<void>) => {
     const done = queue.current.then(async () => {
+      if (gone.current) return false;
       setError(null);
       try {
         await work();
+        return true;
       } catch (refused) {
         setError(refused as SelectionError);
+        return false;
       }
     });
     queue.current = done;
@@ -101,5 +113,11 @@ export function useReview(masked: string[] | null) {
     [inTurn, send, take],
   );
 
-  return { pages, ...history, unchecked, reviewed, setReviewed, error, edit, change };
+  /** Waits until Rust has everything on screen. False when something was refused: `error` says why. */
+  const settle = useCallback(() => {
+    clearTimeout(pause.current);
+    return inTurn(send);
+  }, [inTurn, send]);
+
+  return { settle, pages, ...history, unchecked, reviewed, setReviewed, error, edit, change };
 }

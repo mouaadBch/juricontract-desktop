@@ -7,7 +7,7 @@ import { Plugin, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { memo, useEffect, useRef } from "react";
-import { cutAtPlaceholders, isPlaceholder, labelOf } from "../lib/masking";
+import { cutAtPlaceholders, isPlaceholder, labelOf, shortName } from "../lib/masking";
 
 /** A placeholder: one block that can be clicked, deleted or moved, but never changed by typing in it. */
 const Placeholder = Node.create({
@@ -32,6 +32,11 @@ const Placeholder = Node.create({
       role: "button",
       tabindex: "0",
       title: `Masqué : ${labelOf(node.attrs.tag)}`,
+      // Shown by App.css in place of the text, which stays the real placeholder: it is what the rest
+      // of the app reads, and what is copied.
+      "data-name": shortName(node.attrs.tag),
+      "data-tag": node.attrs.tag,
+      "aria-label": `${shortName(node.attrs.tag)}, masqué`,
     },
     node.attrs.tag,
   ],

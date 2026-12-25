@@ -1,114 +1,115 @@
-import { CircleAlert, ShieldCheck } from "lucide-react";
-import { useState } from "react";
-import { ExtractedText } from "./components/ExtractedText";
-import { FileDrop } from "./components/FileDrop";
-import { LiveReading } from "./components/LiveReading";
-import { SelectedFiles } from "./components/SelectedFiles";
+import { FileText, House, ShieldCheck, Users } from "lucide-react";
+import { useCallback, useRef, useState } from "react";
 import { ThemeButton } from "./components/ThemeButton";
-import { extractText, follow, forgetContract, type Extraction, type LivePage } from "./lib/extraction";
-import { errorMessage, selectFiles, type FileInfo, type SelectionError } from "./lib/fileInfo";
-import { maskText } from "./lib/masking";
+import { type Client, listClients } from "./lib/clients";
+import { useFileDrop } from "./lib/useFileDrop";
+import { ClientsScreen } from "./screens/ClientsScreen";
+import { type ContractHandle, ContractScreen } from "./screens/ContractScreen";
+import { HomeScreen } from "./screens/HomeScreen";
+
+const SCREENS = [
+  { key: "home", name: "Accueil", icon: House },
+  { key: "contract", name: "Contrat", icon: FileText },
+  { key: "clients", name: "Clients", icon: Users },
+] as const;
+
+type ScreenKey = (typeof SCREENS)[number]["key"];
 
 function App() {
-  const [files, setFiles] = useState<FileInfo[]>([]);
-  const [error, setError] = useState<SelectionError | null>(null);
-  const [checking, setChecking] = useState(false);
-  const [extraction, setExtraction] = useState<Extraction | null>(null);
-  /** The pages with placeholders, or null until they are ready. */
-  const [masked, setMasked] = useState<string[] | null>(null);
-  /** From the click on "Lire le texte" until the text is masked. */
-  const [reading, setReading] = useState(false);
-  /** Null until the first message, and for stored text (DOCX, digital PDF), which sends none. */
-  const [live, setLive] = useState<LivePage | null>(null);
+  const [screen, setScreen] = useState<ScreenKey>("home");
+  /** Kept here: the Clients screen is taken away when another one is shown. */
+  const [client, setClient] = useState<Client | null>(null);
+  /** A contract is open, or being opened. */
+  const [hasContract, setHasContract] = useState(false);
+  /** Why the last files or contract could not be opened, for the home screen. */
+  const [refused, setRefused] = useState<string | null>(null);
+  const contract = useRef<ContractHandle>(null);
 
-  /** Any change to the selection makes the text shown out of date. */
-  function changeFiles(next: FileInfo[]) {
-    setFiles(next);
-    setExtraction(null);
-    setMasked(null);
-    forgetContract();
+  const showContract = useCallback(() => {
+    setRefused(null);
+    setScreen("contract");
+  }, []);
+
+  const contractChanged = useCallback((open: boolean) => {
+    setHasContract(open);
+    if (!open) setScreen((now) => (now === "contract" ? "home" : now));
+  }, []);
+
+  /** Starts a new contract, on its own screen once its files are accepted. */
+  async function start(paths: string[], forClient: Client | null = null) {
+    if (paths.length === 0) return null;
+    return (await contract.current?.start(paths, forClient)) ?? null;
   }
 
-  async function addPaths(paths: string[]) {
-    setError(null);
-    setChecking(true);
-    try {
-      changeFiles(await selectFiles(files, paths));
-    } catch (refused) {
-      // The current selection stays as it was.
-      setError(refused as SelectionError);
-    } finally {
-      setChecking(false);
-    }
+  const startFromHome = async (paths: string[]) => setRefused(await start(paths));
+
+  const dragging = useFileDrop((paths) => {
+    if (screen === "home") startFromHome(paths);
+    else if (screen === "contract") contract.current?.add(paths);
+  });
+
+  function open(id: number) {
+    showContract();
+    contract.current?.open(id);
   }
 
-  async function readText() {
-    setError(null);
-    setLive(null);
-    setReading(true);
-    try {
-      const read = await extractText(files, (progress) => setLive((now) => follow(now, progress)));
-      setExtraction(read);
-      setMasked(await maskText(read));
-    } catch (refused) {
-      setError(refused as SelectionError);
-    } finally {
-      setReading(false);
-    }
+  /** From the contract on screen, back to its client. */
+  async function showClient(id: number) {
+    const clients = await listClients("").catch(() => []);
+    setClient(clients.find((client) => client.id === id) ?? null);
+    setScreen("clients");
   }
 
   return (
-    <>
-      <div className="backdrop" aria-hidden="true" />
-      <header className="app-header">
-        <span className="app-logo" aria-hidden="true" />
-        <span className="app-name">JuriContrat</span>
+    <div className="shell">
+      <nav className="rail" aria-label="Écrans">
+        <span className="app-logo" role="img" aria-label="JuriContrat" />
+        {SCREENS.map(({ key, name, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            aria-current={key === screen ? "page" : undefined}
+            disabled={key === "contract" && !hasContract}
+            title={key === "contract" && !hasContract ? "Aucun contrat ouvert" : undefined}
+            onClick={() => setScreen(key)}
+          >
+            <Icon className="icon" size={22} aria-hidden="true" />
+            {name}
+          </button>
+        ))}
         <span className="offline" title="Vos fichiers ne quittent pas cet ordinateur.">
-          <ShieldCheck className="icon" size={16} aria-hidden="true" />
+          <ShieldCheck className="icon" size={22} aria-hidden="true" />
           Hors ligne
         </span>
         <ThemeButton />
-      </header>
+      </nav>
 
-      <main className={(reading && live) || extraction?.pages.some((p) => p.photo) ? "app is-wide" : "app"}>
-        {files.length === 0 && (
-          <div className="intro">
-            <h1>Votre contrat reste sur cet ordinateur</h1>
-            <p>Il est lu ici, sans internet : rien n'est envoyé.</p>
-          </div>
-        )}
-
-        <FileDrop onPaths={addPaths} disabled={checking || reading} compact={files.length > 0} />
-
-        {error && (
-          <p className="message-error" role="alert">
-            <CircleAlert className="icon" size={18} aria-hidden="true" />
-            <span dir="auto">{errorMessage(error)}</span>
-          </p>
-        )}
-
-        {files.length > 0 && (
-          <>
-            <SelectedFiles files={files} onChange={changeFiles} onError={setError} disabled={reading} />
-            {!extraction && !reading && (
-              <button type="button" className="button-primary button-wide" onClick={readText}>
-                Lire le texte
-              </button>
-            )}
-            {reading && !extraction && <LiveReading files={files} live={live} />}
-          </>
-        )}
-
-        {extraction && (
-          <ExtractedText
-            extraction={extraction}
-            masked={masked}
-            masking={reading}
-            files={files}
-          />
-        )}
-      </main>
-    </>
+      {screen === "home" && (
+        <HomeScreen
+          dragging={dragging}
+          error={refused}
+          onPaths={startFromHome}
+          onOpen={open}
+          onClients={() => setScreen("clients")}
+        />
+      )}
+      {/* Hidden, never taken away: the contract being read or corrected must still be there on the way
+          back. Not React's <Activity>: it restarts effects, and useReview would drop the corrections. */}
+      <div className="screen" hidden={screen !== "contract"}>
+        <ContractScreen
+          ref={contract}
+          shown={screen === "contract"}
+          dragging={dragging && screen === "contract"}
+          onShow={showContract}
+          onChanged={contractChanged}
+          onNotOpened={setRefused}
+          onBack={(clientId) => (clientId === null ? setScreen("home") : showClient(clientId))}
+        />
+      </div>
+      {screen === "clients" && (
+        <ClientsScreen chosen={client} onChoose={setClient} onOpen={open} onNew={start} opened={contract} />
+      )}
+    </div>
   );
 }
 

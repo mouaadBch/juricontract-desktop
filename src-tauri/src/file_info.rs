@@ -34,6 +34,25 @@ pub struct FileInfo {
 }
 
 impl FileKind {
+    const NAMES: [(FileKind, &str); 5] = [
+        (FileKind::Pdf, "pdf"),
+        (FileKind::Docx, "docx"),
+        (FileKind::Png, "png"),
+        (FileKind::Jpg, "jpg"),
+        (FileKind::Webp, "webp"),
+    ];
+
+    /// How a saved file's kind is written in the database.
+    pub fn name(self) -> &'static str {
+        let known = Self::NAMES.iter().find(|(kind, _)| *kind == self);
+        known.expect("every kind has a name").1
+    }
+
+    pub fn from_name(name: &str) -> Option<FileKind> {
+        let known = Self::NAMES.iter().find(|(_, known)| *known == name);
+        known.map(|(kind, _)| *kind)
+    }
+
     pub fn is_image(self) -> bool {
         matches!(self, FileKind::Png | FileKind::Jpg | FileKind::Webp)
     }

@@ -46,8 +46,8 @@ pub struct Progress {
 }
 
 /// The pictures of the contract being read, or of the last one read, one per page. They show a private
-/// contract, so they are only kept in memory, never written to disk, and dropped as soon as the
-/// selection changes.
+/// contract, so they are only kept in memory, and dropped as soon as the selection changes. They are
+/// saved with the contract when the user saves it, nowhere else.
 #[derive(Default)]
 pub struct ReadPhotos(Mutex<Vec<Option<Arc<Vec<u8>>>>>);
 
@@ -186,7 +186,11 @@ impl ReadPhotos {
         }
     }
 
-    fn replace(&self, pictures: Vec<Option<Arc<Vec<u8>>>>) {
+    pub fn all(&self) -> Vec<Option<Arc<Vec<u8>>>> {
+        self.0.lock().map(|kept| kept.clone()).unwrap_or_default()
+    }
+
+    pub fn replace(&self, pictures: Vec<Option<Arc<Vec<u8>>>>) {
         if let Ok(mut kept) = self.0.lock() {
             *kept = pictures;
         }

@@ -193,7 +193,7 @@ pub async fn mask_text(
 ) -> Result<Vec<String>, FileError> {
     let masked = mask(pages, &crate::resource_dirs(&app, "pii"))?;
     let pages = masked.pages.clone();
-    table.start(masked);
+    table.start(masked, None);
     Ok(pages)
 }
 

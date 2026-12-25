@@ -1,5 +1,8 @@
 mod addresses;
 mod anonymize;
+mod clients;
+mod contracts;
+mod db;
 mod docx;
 mod extract;
 mod file_info;
@@ -12,6 +15,7 @@ mod pdf_layout;
 mod photo_prep;
 mod preview;
 mod review;
+mod search;
 mod visible_words;
 
 use file_info::{FileInfo, SelectionError};
@@ -70,13 +74,18 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(extract::ReadPhotos::default())
         .manage(review::PlaceholderTable::default())
+        .setup(|app| {
+            use tauri::Manager;
+            app.manage(db::Database::open(&app.path().app_data_dir()?));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             select_files,
             forget_contract,
             extract::extract_text,
             extract::photo_as_read,
             anonymize::mask_text,
-            review::hidden_value,
+            review::hidden_values,
             review::show_value,
             review::hide_text,
             review::edit_text,
@@ -85,7 +94,16 @@ pub fn run() {
             preview::read_image,
             preview::pdf_page_count,
             preview::render_pdf_page,
-            preview::open_in_default_app
+            preview::open_in_default_app,
+            clients::list_clients,
+            clients::save_client,
+            clients::delete_client,
+            contracts::list_contracts,
+            contracts::add_contract,
+            contracts::update_contract,
+            contracts::open_contract,
+            contracts::delete_contract,
+            contracts::copy_saved_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
